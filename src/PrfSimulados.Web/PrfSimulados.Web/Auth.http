@@ -1,0 +1,41 @@
+### RF01 – Login com sucesso → 200 OK (token + usuário)
+POST https://localhost:7009/api/auth/login
+Content-Type: application/json
+
+{ "email": "aluno@email.com", "senha": "Aluno@123" }
+
+### RF01 – Senha incorreta → 401 { "mensagem": "Credenciais inválidas" }
+POST https://localhost:7009/api/auth/login
+Content-Type: application/json
+
+{ "email": "aluno@email.com", "senha": "SenhaErrada9" }
+
+### RF01 – E-mail inexistente → 401 (mesma mensagem, sem revelar que o e-mail não existe)
+POST https://localhost:7009/api/auth/login
+Content-Type: application/json
+
+{ "email": "naoexiste@email.com", "senha": "Qualquer123" }
+
+### RF01 – Cadastro com sucesso → 201 Created (perfil Aluno, senha conforme RN01)
+POST https://localhost:7009/api/auth/register
+Content-Type: application/json
+
+{ "nome": "Fernanda Alves", "email": "fernanda.aluno@email.com", "senha": "Estudo2026" }
+
+### RN01 – Senha fraca (sem maiúscula e sem número) → 400 com lista de erros
+POST https://localhost:7009/api/auth/register
+Content-Type: application/json
+
+{ "nome": "Teste Silva", "email": "teste@email.com", "senha": "abcdefgh" }
+
+### RF01 – E-mail já existente no seed → 409 { "mensagem": "E-mail já cadastrado" }
+POST https://localhost:7009/api/auth/register
+Content-Type: application/json
+
+{ "nome": "Outra Pessoa", "email": "aluno@email.com", "senha": "Valida123" }
+
+### Fluxo completo: login com o usuário recém-cadastrado → 200 OK + JWT
+POST https://localhost:7009/api/auth/login
+Content-Type: application/json
+
+{ "email": "fernanda.aluno@email.com", "senha": "Estudo2026" }
