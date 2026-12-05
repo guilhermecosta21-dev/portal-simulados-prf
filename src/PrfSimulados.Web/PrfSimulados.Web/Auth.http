@@ -1,3 +1,8 @@
+@token = as
+@tokenAluno = ge
+@tokenBruno = gf
+@tokenAdmin = bd
+
 ### RF01 – Login com sucesso → 200 OK (token + usuário)
 POST https://localhost:7009/api/auth/login
 Content-Type: application/json
@@ -39,3 +44,45 @@ POST https://localhost:7009/api/auth/login
 Content-Type: application/json
 
 { "email": "fernanda.aluno@email.com", "senha": "Estudo2026" }
+
+### 200 — Catálogo completo (cenário "Listar simulados por nível")
+GET https://localhost:7009/api/simulados
+Authorization: Bearer {{token}}
+
+### 200 — Filtro por dificuldade (cenário "Filtrar por dificuldade")
+GET https://localhost:7009/api/simulados?nivel=FACIL
+Authorization: Bearer {{token}}
+
+### 200 — DIFICIL: lista vazia com o seed atual (nenhum Difícil publicado — RN04)
+GET https://localhost:7009/api/simulados?nivel=DIFICIL
+Authorization: Bearer {{token}}
+
+### 401 — Sem token (cenário "Acesso sem autenticação")
+GET https://localhost:7009/api/simulados
+
+### 200 — Detalhe do Simulado 01 (publicado) como Ana → CONCLUIDO, tentativaId 1
+GET https://localhost:7009/api/simulados/1
+Authorization: Bearer {{tokenAluno}}
+
+### 200 — Mesmo simulado como Bruno → EM_ANDAMENTO, tentativaId 2 (retomada)
+GET https://localhost:7009/api/simulados/1
+Authorization: Bearer {{tokenBruno}}
+
+### 404 — Simulado inexistente
+GET https://localhost:7009/api/simulados/999
+Authorization: Bearer {{tokenAluno}}
+
+### 404 — Rascunho (Simulado 02, 29/30) como ALUNO: não vaza existência (RN02/RN04)
+GET https://localhost:7009/api/simulados/2
+Authorization: Bearer {{tokenAluno}}
+
+### 200 — Mesmo rascunho como ADMIN → publicado: false (gestão/RF05)
+GET https://localhost:7009/api/simulados/2
+Authorization: Bearer {{tokenAdmin}}
+
+### 404 — Id não numérico: constraint {id:int} → 404 sem 400 fora do contrato
+GET https://localhost:7009/api/simulados/abc
+Authorization: Bearer {{tokenAluno}}
+
+### 401 — Sem token
+GET https://localhost:7009/api/simulados/1
