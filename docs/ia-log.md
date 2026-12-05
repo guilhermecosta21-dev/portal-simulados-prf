@@ -2085,3 +2085,1140 @@ Próximo passo sugerido: `GET /api/simulados?nivel=...` (RF02 — catálogo com
 status do aluno, primeiro endpoint protegido por `[Authorize]`).
 ```
 
+# `### USER` 
+
+```
+Escreva o código da view Razor (.cshtml) para a tela de Login, dentro de um
+projeto ASP.NET Core MVC (.NET 11) já existente, usando o layout compartilhado
+_Layout.cshtml. Use HTML5, CSS3 e JavaScript puro, com Tailwind CSS para o
+layout e Chart.js apenas se a tela tiver gráfico. O JavaScript deve ficar em um
+arquivo separado em wwwroot/js/. A interface deve realizar a requisição HTTP com
+fetch (sem axios nem outras bibliotecas) para o endpoint POST /api/auth/login
+definido no Bloco 6, enviando o token JWT no cabeçalho Authorization: Bearer.
+Trate os estados de carregamento, a exibição dos dados na tela e o tratamento de
+erros (401, 403, 404, 409) com alertas visuais amigáveis. Não use localStorage
+para guardar dados do simulado, apenas para o token. Não invente endpoints fora
+da especificação.
+```
+
+# `### ASSISTANT` 
+
+```
+Perfeito — **Passo 3 (SDD)**: tela de Login (RF01). Dois esclarecimentos de
+contrato antes do código:
+```
+
+```
+1. **O login é anônimo** (`[AllowAnonymous]`): o `POST /api/auth/login`
+**entrega** o token JWT. O cabeçalho `Authorization: Bearer` entra nas
+**chamadas seguintes** (catálogo, tentativas etc.) — por isso incluo um
+utilitário `auth.js` com `fetchAutenticado()` que já deixa isso pronto para as
+próximas telas.
+```
+
+```
+2. O contrato do login prevê apenas **200/401**; mesmo assim, o tratamento de
+erros cobre defensivamente **400/403/404/409** (como pedido), sem inventar
+endpoints. **Chart.js não é incluído** — esta tela não tem gráfico.
+```
+
+```
+**Premissas do projeto existente:** `_Layout.cshtml` com Tailwind carregado e
+seção `Scripts` (snippet de verificação no final). O `localStorage` guarda
+**somente o token** — nada de dados de simulado.
+```
+
+# `## Arquivos` 
+
+```
+├── Views/Auth/Login.cshtml          (novo)
+├── wwwroot/js/auth.js               (novo — utilitário JWT reutilizável)
+├── wwwroot/js/login.js              (novo — lógica da tela)
+└── Controllers/AuthController.cs    (MVC — apenas serve a View; separado do
+AuthApiController)
+```
+```
+
+```
+## 1) `Views/Auth/Login.cshtml`
+```
+
+```
+```cshtml
+@{
+```
+
+```
+    ViewData["Title"] = "Entrar";
+```
+
+```
+    Layout = "_Layout";
+}
+```
+
+```
+@* Tela de Login (RF01) — HTML5 + Tailwind. Toda a lógica está em
+wwwroot/js/login.js.
+```
+
+```
+   O formulário NÃO posta para o servidor MVC: o submit é interceptado e enviado
+   via fetch para POST /api/auth/login (Bloco 6). *@
+```
+
+```
+<section class="min-h-[70vh] flex items-center justify-center px-4 py-10">
+    <div class="w-full max-w-md">
+```
+
+```
+        @* Identidade visual do portal *@
+        <div class="text-center mb-8">
+            <div class="mx-auto w-14 h-14 rounded-2xl bg-blue-900 text-
+```
+
+```
+yellow-400 flex items-center justify-center text-xl font-extrabold shadow">
+                PRF
+            </div>
+            <h1 class="mt-4 text-2xl font-bold text-slate-900">Portal de
+Simulados</h1>
+            <p class="text-sm text-slate-500">Agente Administrativo &bull; Banca
+Cebraspe</p>
+        </div>
+```
+
+```
+        <div class="bg-white rounded-2xl shadow-lg border border-slate-200 p-8">
+            <h2 class="text-lg font-semibold text-slate-800 mb-1">Acesse sua
+conta</h2>
+            <p class="text-sm text-slate-500 mb-6">Entre para acessar seus
+simulados e resultados.</p>
+```
+
+```
+            @* Alerta visual (sucesso / erro / aviso) — controlado pelo login.js
+*@
+            <div id="alerta-login" role="alert" aria-live="assertive"
+                 class="hidden mb-4 rounded-lg px-4 py-3 text-sm border"></div>
+            @* data-redirect-url: destino pós-login (RF01: catálogo de
+simulados).
+               Ajuste para a rota real da tela de catálogo quando ela for
+criada. *@
+            <form id="form-login" data-redirect-url="/Catalogo" class="space-
+y-5" novalidate>
+                <div>
+                    <label for="email" class="block text-sm font-medium text-
+slate-700 mb-1">E-mail</label>
+                    <input type="email" id="email" name="email" required
+maxlength="150"
+                           autocomplete="email" inputmode="email"
+placeholder="seu@email.com"
+```
+
+```
+                           class="w-full rounded-lg border border-slate-300 px-3
+py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-
+blue-600" />
+                </div>
+                <div>
+                    <label for="senha" class="block text-sm font-medium text-
+slate-700 mb-1">Senha</label>
+                    <div class="relative">
+                        <input type="password" id="senha" name="senha" required
+                               autocomplete="current-password"
+placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
+                               class="w-full rounded-lg border border-slate-300
+px-3 py-2 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600
+focus:border-blue-600" />
+```
+
+```
+                        <button type="button" id="toggle-senha" aria-
+label="Mostrar senha"
+                                class="absolute inset-y-0 right-0 px-3 text-
+slate-400 hover:text-slate-600">
+                            &#128065;
+                        </button>
+                    </div>
+                </div>
+```
+
+```
+                <button type="submit" id="btn-entrar"
+```
+
+```
+                        class="w-full flex items-center justify-center gap-2 bg-
+blue-900 hover:bg-blue-800 text-white font-semibold rounded-lg py-2.5 text-sm
+transition-colors focus:outline-none focus:ring-2 focus:ring-blue-600
+focus:ring-offset-2">
+                    @* Spinner exibido apenas durante o carregamento *@
+                    <svg id="btn-spinner" class="hidden animate-spin h-5 w-5
+```
+
+```
+text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+aria-hidden="true">
+```
+
+```
+                        <circle class="opacity-25" cx="12" cy="12" r="10"
+stroke="currentColor" stroke-width="4"></circle>
+```
+
+```
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8
+8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    </svg>
+                    <span id="btn-texto">Entrar</span>
+                </button>
+            </form>
+            <p class="mt-6 text-center text-sm text-slate-500">
+                Ainda não tem conta?
+```
+
+```
+                @* Tela de cadastro (POST /api/auth/register) — próximo passo do
+front.
+                   Ajuste o href se a sua rota MVC for diferente. *@
+```
+
+- `<a href="/Auth/Register" class="font-medium text-blue-700 hover:underline">Cadastre-se</a> </p>` 
+
+```
+        <p class="mt-6 text-center text-xs text-slate-400">
+            Critério Cebraspe: acerto +1 &bull; erro &minus;1 &bull; branco 0
+        </p>
+    </div>
+</section>
+```
+
+```
+@section Scripts {
+    <script src="~/js/auth.js" asp-append-version="true"></script>
+    <script src="~/js/login.js" asp-append-version="true"></script>
+}
+```
+## 2) `wwwroot/js/auth.js`
+```
+
+```
+```javascript
+// ============================================================================
+// wwwroot/js/auth.js — Utilitários de autenticação JWT (reutilizável).
+// REGRA DO PROJETO: o localStorage guarda SOMENTE o token JWT.
+// Dados de simulado (respostas, progresso, cronômetro) NUNCA vão para o
+// localStorage — a persistência é no MySQL, via API (RF03 / RN05).
+// ============================================================================
+(function (global) {
+    'use strict';
+    const CHAVE_TOKEN = 'prf.jwt';
+    const URL_LOGIN = '/Auth/Login';
+```
+
+```
+    function salvarToken(token) { localStorage.setItem(CHAVE_TOKEN, token); }
+    function obterToken()       { return localStorage.getItem(CHAVE_TOKEN); }
+    function limparToken()      { localStorage.removeItem(CHAVE_TOKEN); }
+```
+
+```
+    // fetch autenticado: envia "Authorization: Bearer <token>" (Blocos 3 e 6).
+    // Será usado pelas próximas telas (catálogo, simulado, resultado).
+    // Em 401 (token expirado/inválido): limpa o token e volta ao login (RF02).
+    async function fetchAutenticado(url, opcoes = {}) {
+        const token = obterToken();
+        const headers = Object.assign({}, opcoes.headers, token ?
+{ Authorization: 'Bearer ' + token } : {});
+        const resposta = await fetch(url, Object.assign({}, opcoes,
+{ headers }));
+```
+
+```
+        if (resposta.status === 401) {
+            limparToken();
+```
+
+```
+            global.location.href = URL_LOGIN;
+            throw new Error('Sessão expirada. Faça login novamente.');
+        }
+        return resposta;
+    }
+```
+
+```
+    global.Auth = { salvarToken, obterToken, limparToken, fetchAutenticado };
+})(window);
+```
+```
+
+```
+## 3) `wwwroot/js/login.js`
+```
+
+```
+```javascript
+// ============================================================================
+// wwwroot/js/login.js — Tela de Login (RF01).
+// Consome POST /api/auth/login (Bloco 6: 200 OK / 401) via fetch puro.
+// O login é anônimo e ENTREGA o token; o header Authorization: Bearer é
+// responsabilidade do auth.js nas demais chamadas autenticadas.
+// ============================================================================
+(function () {
+    'use strict';
+    const form = document.getElementById('form-login');
+    if (!form) return; // segurança: script só age na tela de login
+    const campoEmail  = document.getElementById('email');
+    const campoSenha  = document.getElementById('senha');
+    const botao       = document.getElementById('btn-entrar');
+    const textoBotao  = document.getElementById('btn-texto');
+    const spinner     = document.getElementById('btn-spinner');
+    const alerta      = document.getElementById('alerta-login');
+    const toggleSenha = document.getElementById('toggle-senha');
+    const URL_API_LOGIN = '/api/auth/login';
+    const URL_DESTINO   = form.dataset.redirectUrl || '/Catalogo'; // RF01:
+redireciona ao catálogo
+    // ------------------------------------------------------------------ UI --
+    function exibirAlerta(tipo, mensagem) {
+        const estilos = {
+            sucesso: 'bg-green-50 border-green-300 text-green-800',
+            erro:    'bg-red-50 border-red-300 text-red-800',
+            aviso:   'bg-amber-50 border-amber-300 text-amber-800'
+        };
+        alerta.className = 'mb-4 rounded-lg px-4 py-3 text-sm border ' +
+(estilos[tipo] || estilos.erro);
+        alerta.textContent = mensagem;
+    }
+    function ocultarAlerta() {
+        alerta.className = 'hidden mb-4 rounded-lg px-4 py-3 text-sm border';
+        alerta.textContent = '';
+    }
+    function alternarCarregamento(carregando) {
+        botao.disabled = carregando;
+        botao.setAttribute('aria-busy', String(carregando));
+        spinner.classList.toggle('hidden', !carregando);
+        textoBotao.textContent = carregando ? 'Entrando...' : 'Entrar';
+        botao.classList.toggle('opacity-70', carregando);
+        botao.classList.toggle('cursor-not-allowed', carregando);
+        campoEmail.disabled = carregando;
+        campoSenha.disabled = carregando;
+    }
+```
+
+```
+    // Mapeamento amigável de status. O contrato do login define 200/401;
+    // 400/403/404/409 são tratados defensivamente (mensagens da API têm
+prioridade).
+    function mensagemDeErro(status, mensagemApi) {
+        switch (status) {
+            case 400: return mensagemApi || 'Dados inválidos. Verifique os
+campos informados.';
+            case 401: return mensagemApi || 'Credenciais inválidas. Verifique e-
+mail e senha.';
+            case 403: return 'Acesso negado: sua conta não tem permissão para
+este recurso.';
+            case 404: return 'Serviço não encontrado no momento. Tente novamente
+mais tarde.';
+            case 409: return mensagemApi || 'Conflito de dados. Atualize a
+página e tente novamente.';
+            default:  return 'Erro inesperado ao entrar. Tente novamente em
+instantes.';
+        }
+    }
+    // Mostrar/ocultar senha (JS puro, sem bibliotecas)
+    toggleSenha.addEventListener('click', function () {
+        const visivel = campoSenha.type === 'text';
+        campoSenha.type = visivel ? 'password' : 'text';
+        toggleSenha.setAttribute('aria-label', visivel ? 'Mostrar senha' :
+'Ocultar senha');
+        toggleSenha.innerHTML = visivel ? '&#128065;' : '&#128584;';
+    });
+    // ------------------------------------------------------------- Submit --
+    form.addEventListener('submit', async function (evento) {
+        evento.preventDefault(); // nunca posta para o MVC; o envio é via fetch
+        ocultarAlerta();
+        const email = campoEmail.value.trim();
+        const senha = campoSenha.value;
+```
+
+```
+        // Validação mínima de presença/formato. As regras de composição da RN01
+        // são do CADASTRO: no login, senha fora do padrão deve chegar à API e
+        // retornar 401 "Credenciais inválidas" (cenário do Anexo II).
+        if (!email || !senha) {
+            exibirAlerta('aviso', 'Informe e-mail e senha para entrar.');
+            return;
+        }
+        if (!campoEmail.checkValidity()) {
+            exibirAlerta('aviso', 'Informe um e-mail válido.');
+            campoEmail.focus();
+            return;
+        }
+        alternarCarregamento(true);
+        let autenticado = false;
+        // Timeout defensivo (15s) para a UI não travar em caso de rede/API fora
+do ar
+        const controlador = new AbortController();
+        const temporizador = setTimeout(function () { controlador.abort(); },
+15000);
+```
+
+```
+            const resposta = await fetch(URL_API_LOGIN, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+```
+
+```
+                body: JSON.stringify({ email: email, senha: senha }),
+                signal: controlador.signal
+            });
+```
+
+```
+            const dados = await resposta.json().catch(function () { return null;
+});
+```
+
+```
+            if (resposta.ok) {
+                // 200 OK — LoginResponseDto: { token, expiraEm, usuario { id,
+nome, email, perfil } }
+                // SOMENTE o token é persistido (regra do projeto).
+                window.Auth.salvarToken(dados.token);
+                autenticado = true;
+```
+
+```
+                const nome = (dados.usuario && dados.usuario.nome) ?
+dados.usuario.nome : 'aluno(a)';
+                exibirAlerta('sucesso', 'Bem-vindo(a), ' + nome + '!
+Redirecionando ao catálogo...');
+                setTimeout(function () { window.location.href = URL_DESTINO; },
+700);
+                return; // mantém o botão desabilitado até o redirecionamento
+            }
+```
+
+```
+            exibirAlerta('erro', mensagemDeErro(resposta.status, dados &&
+dados.mensagem));
+```
+
+```
+            if (resposta.status === 401) {
+                campoSenha.value = '';
+                campoSenha.focus();
+            }
+        } catch (erro) {
+            exibirAlerta('erro', erro.name === 'AbortError'
+```
+
+- `? 'A conexão demorou demais. Verifique sua internet e tente` 
+
+```
+novamente.'
+```
+
+```
+                : 'Não foi possível conectar ao servidor. Verifique sua conexão
+e tente novamente.');
+        } finally {
+            clearTimeout(temporizador);
+            if (!autenticado) alternarCarregamento(false);
+        }
+    });
+})();
+```
+```
+
+```
+## 4) `Controllers/AuthController.cs` (MVC — apenas serve a View)
+```
+
+```
+```csharp
+```
+
+```
+using Microsoft.AspNetCore.Mvc;
+```
+
+```
+namespace PortalSimuladosPrf.Controllers;
+```
+
+```
+/// <summary>
+```
+
+- `/// Controller MVC das telas de autenticação (Views Razor).` 
+
+- `/// Separado do AuthApiController (Controllers/Api), que serve a API REST.` 
+
+- `/// Se este controller já existir no projeto, apenas adicione a action Login. /// </summary>` 
+
+```
+public class AuthController : Controller
+{
+```
+
+- `// GET /Auth/Login — só serve a view; a autenticação acontece via fetch` 
+
+- `// no POST /api/auth/login (Bloco 6), nunca por post de formulário MVC.` 
+
+- `[HttpGet]` 
+
+```
+    public IActionResult Login() => View();
+```
+
+```
+}
+```
+
+```
+## 5) Verificação do `_Layout.cshtml` (projeto existente)
+```
+
+```
+Garanta que o layout tenha estes dois pontos (se já tiver, não altere nada):
+```
+
+```
+```cshtml
+```
+
+```
+@* No <head>, Tailwind carregado (CDN ou build do projeto): *@
+<script src="https://cdn.tailwindcss.com"></script>
+```
+
+```
+@* Antes do </body>, para renderizar a seção Scripts das views: *@
+@await RenderSectionAsync("Scripts", required: false)
+```
+```
+
+```
+## 6) Roteiro de teste (cenários RF01 do Anexo II)
+```
+
+```
+| Ação na tela | Resultado esperado |
+```
+
+```
+|---|---|
+```
+
+```
+| Login com `aluno@email.com` + senha correta (hash BCrypt colado no seed) |
+Alerta verde "Bem-vindo(a), Ana Souza!", token salvo em `prf.jwt` no
+localStorage, redirect ao catálogo |
+```
+
+```
+| Senha incorreta | **401** → alerta vermelho **"Credenciais inválidas"**, campo
+senha limpo e focado, permanece na tela |
+```
+
+- `| API/XAMPP desligado | Alerta vermelho de conexão (ou de timeout após 15s), botão reabilitado |` 
+
+```
+| Duplo clique em "Entrar" | Botão desabilitado + spinner durante a requisição
+(sem envio duplicado) |
+```
+
+```
+**Checklist de conformidade:** 📄 `fetch` puro, sem axios/bibliotecas; 📄 JS em
+`wwwroot/js/`; 📄 Tailwind no layout, **sem Chart.js** (tela sem gráfico); 📄
+`localStorage` apenas para o token; 📄 Bearer pronto via
+```
+
+```
+`Auth.fetchAutenticado()` para as próximas telas; 📄 somente o endpoint `POST
+/api/auth/login` do Bloco 6; 📄 loading, sucesso e erros (401/403/404/409 + rede)
+com alertas amigáveis.
+```
+
+```
+**Ajustes pendentes (próximos passos do front):** a rota `/Catalogo` (destino
+pós-login) e a tela `/Auth/Register` ainda serão criadas — até lá, ajuste `data-
+redirect-url` e o link "Cadastre-se" para rotas existentes, ou siga para a
+geração da tela de Catálogo (`GET /api/simulados`), que já usará o `auth.js`.
+```
+
+# `### USER` 
+
+```
+Escreva o código da view Razor (.cshtml) para a tela de Cadastro, dentro de um
+projeto ASP.NET Core MVC (.NET 11) já existente, usando o layout compartilhado
+_Layout.cshtml. Use HTML5, CSS3 e JavaScript puro, com Tailwind CSS para o
+layout e Chart.js apenas se a tela tiver gráfico. O JavaScript deve ficar em um
+arquivo separado em wwwroot/js/. A interface deve realizar a requisição HTTP com
+fetch (sem axios nem outras bibliotecas) para o endpoint POST /api/auth/register
+definido no Bloco 6, enviando o token JWT no cabeçalho Authorization: Bearer.
+Trate os estados de carregamento, a exibição dos dados na tela e o tratamento de
+erros (401, 403, 404, 409) com alertas visuais amigáveis. Não use localStorage
+para guardar dados do simulado, apenas para o token. Não invente endpoints fora
+da especificação.
+```
+
+# `### ASSISTANT` 
+
+```
+Perfeito — sequência do **Passo 3 (SDD)**: tela de Cadastro (RF01), espelhando o
+padrão da tela de Login já entregue. Esclarecimentos de contrato:
+```
+
+```
+1. **O cadastro é público** (`[AllowAnonymous]`): o `POST /api/auth/register`
+**não exige token** — ele cria o usuário `Aluno`. O `Authorization: Bearer` (via
+`auth.js` do passo anterior) vale para as telas autenticadas seguintes. Aqui,
+**nada é gravado no `localStorage`** (nem token — o token só nasce no login).
+2. Contrato Bloco 6: **201 Created / 400 / 409**. O tratamento cobre ainda
+401/403/404 defensivamente, como pedido. **Chart.js não é incluído** (tela sem
+```
+
+```
+gráfico).
+```
+
+```
+3. A validação client-side **espelha exatamente a RN01** (≥ 8 caracteres, 1
+maiúscula, 1 número) com checklist visual ao vivo — o servidor continua sendo a
+fonte da verdade (400 com lista de erros). Após o 201, redireciona para o login
+(sem "auto-login": a Spec separa os dois endpoints).
+```
+
+```
+## Arquivos
+```
+
+```
+```
+├── Views/Auth/Register.cshtml       (novo)
+├── wwwroot/js/register.js           (novo — lógica da tela)
+└── Controllers/AuthController.cs    (MVC — adicionar a action Register)
+```
+```
+
+```
+## 1) `Views/Auth/Register.cshtml`
+```
+
+```
+```cshtml
+@{
+```
+
+- `ViewData["Title"] = "Criar conta";` 
+
+- `Layout = "_Layout";` 
+
+```
+}
+```
+
+```
+@* Tela de Cadastro (RF01) — HTML5 + Tailwind. Toda a lógica está em
+wwwroot/js/register.js.
+```
+
+```
+   O formulário NÃO posta para o MVC: o submit é interceptado e enviado via
+fetch
+```
+
+```
+   para POST /api/auth/register (Bloco 6: 201 / 400 / 409). *@
+```
+
+```
+<section class="min-h-[70vh] flex items-center justify-center px-4 py-10">
+    <div class="w-full max-w-md">
+```
+
+```
+        @* Identidade visual do portal (mesma da tela de Login) *@
+        <div class="text-center mb-8">
+            <div class="mx-auto w-14 h-14 rounded-2xl bg-blue-900 text-
+yellow-400 flex items-center justify-center text-xl font-extrabold shadow">
+                PRF
+            </div>
+            <h1 class="mt-4 text-2xl font-bold text-slate-900">Portal de
+Simulados</h1>
+            <p class="text-sm text-slate-500">Agente Administrativo &bull; Banca
+Cebraspe</p>
+        </div>
+        <div class="bg-white rounded-2xl shadow-lg border border-slate-200 p-8">
+            <h2 class="text-lg font-semibold text-slate-800 mb-1">Crie sua conta
+de aluno</h2>
+            <p class="text-sm text-slate-500 mb-6">Cadastre-se para acessar os
+simulados e acompanhar seu desempenho.</p>
+```
+
+```
+            @* Alerta visual (sucesso / erro / aviso) — controlado pelo
+register.js *@
+            <div id="alerta-cadastro" role="alert" aria-live="assertive"
+                 class="hidden mb-4 rounded-lg px-4 py-3 text-sm border"></div>
+            @* data-redirect-url: destino pós-cadastro (fluxo da RF01: cadastrar
+→ entrar) *@
+            <form id="form-cadastro" data-redirect-url="/Auth/Login"
+class="space-y-5" novalidate>
+                <div>
+```
+
+```
+                    <label for="nome" class="block text-sm font-medium text-
+slate-700 mb-1">Nome completo</label>
+```
+
+```
+                    <input type="text" id="nome" name="nome" required
+```
+
+```
+maxlength="100"
+```
+
+```
+                           autocomplete="name" placeholder="Seu nome"
+                           class="w-full rounded-lg border border-slate-300 px-3
+py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-
+blue-600" />
+                </div>
+                <div>
+                    <label for="email" class="block text-sm font-medium text-
+slate-700 mb-1">E-mail</label>
+                    <input type="email" id="email" name="email" required
+maxlength="150"
+                           autocomplete="email" inputmode="email"
+placeholder="seu@email.com"
+                           class="w-full rounded-lg border border-slate-300 px-3
+py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-
+blue-600" />
+                </div>
+                <div>
+                    <label for="senha" class="block text-sm font-medium text-
+slate-700 mb-1">Senha</label>
+                    <div class="relative">
+                        <input type="password" id="senha" name="senha" required
+                               autocomplete="new-password"
+placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
+                               aria-describedby="regras-senha"
+```
+
+```
+                               class="w-full rounded-lg border border-slate-300
+px-3 py-2 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600
+focus:border-blue-600" />
+```
+
+```
+                        <button type="button" id="toggle-senha" aria-
+```
+
+```
+label="Mostrar senha"
+                                class="absolute inset-y-0 right-0 px-3 text-
+slate-400 hover:text-slate-600">
+                            &#128065;
+                        </button>
+                    </div>
+```
+
+```
+                    @* Checklist ao vivo da RN01 (espelho visual das regras do
+servidor) *@
+                    <ul id="regras-senha" class="mt-2 space-y-1 text-xs" aria-
+label="Requisitos da senha">
+                        <li id="req-tamanho" class="flex items-center gap-1.5
+text-slate-400">
+                            <span class="icone"
+aria-hidden="true">&#9675;</span> Mínimo de 8 caracteres
+                        </li>
+                        <li id="req-maiuscula" class="flex items-center gap-1.5
+text-slate-400">
+                            <span class="icone"
+aria-hidden="true">&#9675;</span> Pelo menos 1 letra maiúscula
+                        </li>
+                        <li id="req-numero" class="flex items-center gap-1.5
+text-slate-400">
+                            <span class="icone"
+aria-hidden="true">&#9675;</span> Pelo menos 1 número
+                        </li>
+                    </ul>
+                </div>
+```
+
+```
+                <button type="submit" id="btn-cadastrar"
+```
+
+```
+                        class="w-full flex items-center justify-center gap-2 bg-
+blue-900 hover:bg-blue-800 text-white font-semibold rounded-lg py-2.5 text-sm
+transition-colors focus:outline-none focus:ring-2 focus:ring-blue-600
+```
+
+```
+focus:ring-offset-2">
+```
+
+```
+                    @* Spinner exibido apenas durante o carregamento *@
+                    <svg id="btn-spinner" class="hidden animate-spin h-5 w-5
+text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+aria-hidden="true">
+                        <circle class="opacity-25" cx="12" cy="12" r="10"
+stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8
+8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    </svg>
+                    <span id="btn-texto">Criar conta</span>
+                </button>
+            </form>
+            <p class="mt-6 text-center text-sm text-slate-500">
+                Já tem conta?
+                <a href="/Auth/Login" class="font-medium text-blue-700
+hover:underline">Entrar</a>
+            </p>
+        </div>
+        <p class="mt-6 text-center text-xs text-slate-400">
+            Critério Cebraspe: acerto +1 &bull; erro &minus;1 &bull; branco 0
+        </p>
+    </div>
+</section>
+@section Scripts {
+    <script src="~/js/register.js" asp-append-version="true"></script>
+}
+```
+## 2) `wwwroot/js/register.js`
+```javascript
+// ============================================================================
+// wwwroot/js/register.js — Tela de Cadastro (RF01).
+// Consome POST /api/auth/register (Bloco 6: 201 Created / 400 / 409) via fetch
+puro.
+// O cadastro é público e NÃO usa token: nada é gravado no localStorage aqui
+// (o token JWT só é obtido e armazenado pela tela de Login).
+// ============================================================================
+(function () {
+    'use strict';
+    const form = document.getElementById('form-cadastro');
+    if (!form) return; // segurança: script só age na tela de cadastro
+    const campoNome   = document.getElementById('nome');
+    const campoEmail  = document.getElementById('email');
+    const campoSenha  = document.getElementById('senha');
+    const botao       = document.getElementById('btn-cadastrar');
+    const textoBotao  = document.getElementById('btn-texto');
+    const spinner     = document.getElementById('btn-spinner');
+    const alerta      = document.getElementById('alerta-cadastro');
+    const toggleSenha = document.getElementById('toggle-senha');
+    const URL_API_REGISTRO = '/api/auth/register';
+    const URL_DESTINO      = form.dataset.redirectUrl || '/Auth/Login'; // RF01:
+cadastrar → entrar
+    // ------------------------------------------------------------------ UI --
+    const CLASSES_BASE = 'mb-4 rounded-lg px-4 py-3 text-sm border ';
+    const ESTILOS = {
+```
+
+```
+        sucesso: 'bg-green-50 border-green-300 text-green-800',
+        erro:    'bg-red-50 border-red-300 text-red-800',
+        aviso:   'bg-amber-50 border-amber-300 text-amber-800'
+    };
+```
+
+```
+    // Monta o alerta com DOM seguro (textContent, nunca innerHTML com dados da
+API).
+    // "erros" é a lista retornada pelo 400 da API (ValidarCadastro do
+AuthService).
+    function exibirAlerta(tipo, mensagem, erros) {
+        alerta.replaceChildren();
+```
+
+```
+        const paragrafo = document.createElement('p');
+        paragrafo.textContent = mensagem;
+        alerta.appendChild(paragrafo);
+```
+
+```
+        if (Array.isArray(erros) && erros.length > 0) {
+            const lista = document.createElement('ul');
+            lista.className = 'mt-2 list-disc pl-5 space-y-0.5';
+            erros.forEach(function (item) {
+                const li = document.createElement('li');
+                li.textContent = String(item);
+                lista.appendChild(li);
+            });
+            alerta.appendChild(lista);
+        }
+        alerta.className = CLASSES_BASE + (ESTILOS[tipo] || ESTILOS.erro);
+    }
+    function ocultarAlerta() {
+        alerta.className = 'hidden ' + CLASSES_BASE;
+        alerta.replaceChildren();
+    }
+    function alternarCarregamento(carregando) {
+        botao.disabled = carregando;
+        botao.setAttribute('aria-busy', String(carregando));
+        spinner.classList.toggle('hidden', !carregando);
+        textoBotao.textContent = carregando ? 'Criando conta...' : 'Criar
+conta';
+        botao.classList.toggle('opacity-70', carregando);
+        botao.classList.toggle('cursor-not-allowed', carregando);
+        campoNome.disabled = carregando;
+        campoEmail.disabled = carregando;
+        campoSenha.disabled = carregando;
+    }
+```
+
+```
+    // Mapeamento amigável de status. O contrato do register define 201/400/409;
+    // 401/403/404 são tratados defensivamente (mensagens da API têm
+prioridade).
+    function mensagemDeErro(status, mensagemApi) {
+        switch (status) {
+            case 400: return mensagemApi || 'Dados inválidos. Corrija os campos
+abaixo:';
+            case 401: return 'Não autenticado. Faça login e tente novamente.';
+            case 403: return 'Acesso negado: você não tem permissão para esta
+operação.';
+            case 404: return 'Serviço não encontrado no momento. Tente novamente
+mais tarde.';
+            case 409: return mensagemApi || 'E-mail já cadastrado';
+            default:  return 'Erro inesperado ao criar a conta. Tente novamente
+em instantes.';
+        }
+```
+
+```
+    }
+```
+
+```
+    // ------------------------------------------- Checklist ao vivo (RN01) --
+    // Espelha o servidor: \p{Lu} ≈ char.IsUpper e \p{Nd} ≈ char.IsDigit (C#).
+    function avaliarRegras(senha) {
+        return {
+            tamanho:   senha.length >= 8,
+            maiuscula: /\p{Lu}/u.test(senha),
+            numero:    /\p{Nd}/u.test(senha)
+        };
+    }
+    function atualizarChecklist() {
+        const regras = avaliarRegras(campoSenha.value);
+        const itens = {
+            'req-tamanho':   regras.tamanho,
+            'req-maiuscula': regras.maiuscula,
+            'req-numero':    regras.numero
+        };
+        Object.keys(itens).forEach(function (id) {
+            const item = document.getElementById(id);
+            const ok = itens[id];
+            item.classList.toggle('text-green-600', ok);
+            item.classList.toggle('text-slate-400', !ok);
+            item.querySelector('.icone').innerHTML = ok ? '&#10003;' :
+'&#9675;';
+        });
+    }
+    campoSenha.addEventListener('input', atualizarChecklist);
+    // Mostrar/ocultar senha (JS puro, sem bibliotecas)
+    toggleSenha.addEventListener('click', function () {
+        const visivel = campoSenha.type === 'text';
+        campoSenha.type = visivel ? 'password' : 'text';
+        toggleSenha.setAttribute('aria-label', visivel ? 'Mostrar senha' :
+'Ocultar senha');
+        toggleSenha.innerHTML = visivel ? '&#128065;' : '&#128584;';
+    });
+    // ------------------------------------------------------------- Submit --
+    form.addEventListener('submit', async function (evento) {
+        evento.preventDefault(); // nunca posta para o MVC; o envio é via fetch
+        ocultarAlerta();
+        const nome  = campoNome.value.trim();
+        const email = campoEmail.value.trim();
+        const senha = campoSenha.value; // senha NÃO é trimada: espaços são
+significativos
+        // Validação local (espelho da RN01 e dos limites do DDL). O servidor
+        // revalida tudo e é a fonte da verdade (400 com lista de erros).
+        const problemas = [];
+        if (!nome) problemas.push('Informe seu nome.');
+        if (!email) problemas.push('Informe seu e-mail.');
+        else if (!campoEmail.checkValidity()) problemas.push('Informe um e-mail
+válido.');
+        const regras = avaliarRegras(senha);
+        if (!regras.tamanho)   problemas.push('A senha deve ter no mínimo 8
+caracteres.');
+        if (!regras.maiuscula) problemas.push('A senha deve conter pelo menos 1
+letra maiúscula.');
+        if (!regras.numero)    problemas.push('A senha deve conter pelo menos 1
+número.');
+```
+
+```
+        if (problemas.length > 0) {
+            exibirAlerta('aviso', 'Antes de continuar, verifique:', problemas);
+            (!nome ? campoNome : !email || !campoEmail.checkValidity() ?
+campoEmail : campoSenha).focus();
+            return;
+        }
+        alternarCarregamento(true);
+        let cadastrado = false;
+        // Timeout defensivo (15s) para a UI não travar em caso de rede/API fora
+do ar
+        const controlador = new AbortController();
+        const temporizador = setTimeout(function () { controlador.abort(); },
+15000);
+        try {
+            const resposta = await fetch(URL_API_REGISTRO, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                // Exatamente o corpo do Bloco 6 — sem campo "perfil" (RN02:
+sempre 'Aluno')
+                body: JSON.stringify({ nome: nome, email: email, senha:
+senha }),
+                signal: controlador.signal
+            });
+            const dados = await resposta.json().catch(function () { return null;
+});
+            if (resposta.status === 201) {
+                // UsuarioCriadoDto: { id, nome, email, perfil, criadoEm }
+                // Nada vai para o localStorage: o token só é obtido no login.
+                cadastrado = true;
+                const nomeCriado = (dados && dados.nome) ? dados.nome : nome;
+                exibirAlerta('sucesso', 'Conta criada para ' + nomeCriado + '
+(perfil Aluno)! Redirecionando para o login...');
+                setTimeout(function () { window.location.href = URL_DESTINO; },
+1200);
+                return; // mantém o botão desabilitado até o redirecionamento
+            }
+```
+
+```
+            exibirAlerta('erro', mensagemDeErro(resposta.status, dados &&
+dados.mensagem), dados && dados.erros);
+```
+
+- `if (resposta.status === 409) {` 
+
+```
+                // Atalho amigável: quem já tem conta pode ir direto ao login
+                const link = document.createElement('a');
+                link.href = '/Auth/Login';
+                link.className = 'mt-2 inline-block font-medium underline';
+                link.textContent = 'Já tem conta? Entrar';
+                alerta.appendChild(link);
+                campoEmail.focus();
+                campoEmail.select();
+            }
+        } catch (erro) {
+            exibirAlerta('erro', erro.name === 'AbortError'
+```
+
+- `? 'A conexão demorou demais. Verifique sua internet e tente` 
+
+```
+novamente.'
+```
+
+```
+                : 'Não foi possível conectar ao servidor. Verifique sua conexão
+e tente novamente.');
+        } finally {
+            clearTimeout(temporizador);
+```
+
+```
+            if (!cadastrado) alternarCarregamento(false);
+        }
+```
+
+```
+    });
+```
+
+```
+})();
+```
+
+```
+## 3) `Controllers/AuthController.cs` — action a adicionar
+```
+
+```
+```csharp
+```
+
+```
+    // GET /Auth/Register — só serve a view; o cadastro acontece via fetch
+```
+
+- `// no POST /api/auth/register (Bloco 6), nunca por post de formulário MVC.` 
+
+- `[HttpGet]` 
+
+```
+    public IActionResult Register() => View();
+```
+
+```
+## 4) Roteiro de teste (cenários RF01 do Anexo II)
+```
+
+```
+| Ação na tela | Resultado esperado |
+```
+
+```
+|---|---|
+```
+
+```
+| Cadastrar `fernanda.aluno@email.com` com senha `Estudo2026` | **201** → alerta
+verde com o nome criado, redirect para `/Auth/Login`; login em seguida funciona
+sem tocar no seed |
+```
+
+```
+| Cadastrar com e-mail `aluno@email.com` (já existe no seed) | **409** → alerta
+vermelho **"E-mail já cadastrado"** + link "Já tem conta? Entrar", foco no campo
+e-mail |
+```
+
+```
+| Senha `abcdefgh` (sem maiúscula/número) | Checklist fica cinza; envio
+bloqueado localmente; se enviado via API, **400** com a lista de erros exibida
+em tópicos |
+```
+
+```
+| Digitar senha válida gradualmente | Checklist RN01 marca  verde em tempo real✓
+(8+, maiúscula, número) |
+| API/XAMPP desligado | Alerta de conexão (ou timeout após 15s), botão
+reabilitado, nenhum dado perdido |
+```
+
+```
+**Checklist de conformidade:** 📄 `fetch` puro, sem axios/bibliotecas; 📄 JS em
+`wwwroot/js/`; 📄 Tailwind, **sem Chart.js** (tela sem gráfico); 📄 **nada gravado
+no `localStorage`** (token só no login); 📄 somente o endpoint `POST
+/api/auth/register` do Bloco 6, corpo `{ nome, email, senha }` sem `perfil`
+(RN02); 📄 status 201/400/409 do contrato + 401/403/404 defensivos; 📄 RN01
+espelhada no cliente com o servidor como fonte da verdade; 📄 mensagens da API
+renderizadas com `textContent` (sem risco de XSS via `innerHTML`).
+```
+
+```
+Próximo passo sugerido: tela de **Catálogo** (`GET /api/simulados?nivel=...`,
+RF02) — primeira tela autenticada, que já consumirá o `Auth.fetchAutenticado()`
+com `Authorization: Bearer` e o redirect de 401 para o login.
+```
+
