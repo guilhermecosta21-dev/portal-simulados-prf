@@ -1,7 +1,9 @@
 @token = as
 @tokenAluno = ge
-@tokenBruno = gf
-@tokenAdmin = bd
+@tokenAna = ht
+@tokenBruno = aq
+@tokenAdmin = ji
+@tokenNovo = hy
 
 ### RF01 – Login com sucesso → 200 OK (token + usuário)
 POST https://localhost:7009/api/auth/login
@@ -86,3 +88,156 @@ Authorization: Bearer {{tokenAluno}}
 
 ### 401 — Sem token
 GET https://localhost:7009/api/simulados/1
+
+### 200 — RETOMADA (cenário "Retomar tentativa em andamento"):
+### Bruno tem a tentativa 2 com 10 respostas → respondidas: 10, tempoSegundos: 900
+POST https://localhost:7009/api/simulados/1/tentativas
+Authorization: Bearer {{tokenBruno}}
+
+### 200 — POST repetido é idempotente (RN05): mesmo id de tentativa, sem duplicar
+POST https://localhost:7009/api/simulados/1/tentativas
+Authorization: Bearer {{tokenBruno}}
+
+### 201 — Nova tentativa para quem não tem EM_ANDAMENTO
+POST https://localhost:7009/api/simulados/1/tentativas
+Authorization: Bearer {{tokenNovo}}
+
+### 404 — Simulado inexistente
+POST https://localhost:7009/api/simulados/999/tentativas
+Authorization: Bearer {{tokenNovo}}
+
+### 404 — Rascunho (Simulado 02) como ALUNO (RN04, não vaza existência)
+POST https://localhost:7009/api/simulados/2/tentativas
+Authorization: Bearer {{tokenNovo}}
+
+### 401 — Sem token (middleware JWT)
+POST https://localhost:7009/api/simulados/1/tentativas
+
+### 200 — Retomada (RF03): 30 questões na ordem, 10 com resposta, SEM gabarito/comentario no JSON
+GET https://localhost:7009/api/tentativas/2/questoes
+Authorization: Bearer {{tokenBruno}}
+
+### 200 — Filtro por disciplina: só Língua Portuguesa (5 questões no Simulado 01)
+GET https://localhost:7009/api/tentativas/2/questoes?disciplinaId=1
+Authorization: Bearer {{tokenBruno}}
+
+### 200 — Filtro inexistente → lista vazia (sem 400 fora do contrato)
+GET https://localhost:7009/api/tentativas/2/questoes?disciplinaId=999
+Authorization: Bearer {{tokenBruno}}
+
+### 200 — Tentativa FINALIZADA → revisão liberada: gabarito + comentario presentes (RN07/RF04)
+GET https://localhost:7009/api/tentativas/1/questoes
+Authorization: Bearer {{tokenAna}}
+
+### 403 — Tentativa alheia: Ana acessa a tentativa do Bruno (RN07)
+GET https://localhost:7009/api/tentativas/2/questoes
+Authorization: Bearer {{tokenAna}}
+
+### 200 — Admin acessa qualquer tentativa (RN07)
+GET https://localhost:7009/api/tentativas/2/questoes
+Authorization: Bearer {{tokenAdmin}}
+
+### 404 — Tentativa inexistente
+GET https://localhost:7009/api/tentativas/999/questoes
+Authorization: Bearer {{tokenAna}}
+
+### 401 — Sem token (middleware JWT)
+GET https://localhost:7009/api/tentativas/2/questoes
+
+### 200 — "Responder questão e salvar" (Modo Prova Real): questão 11, CERTO
+### JSON SEM gabarito/comentario; respondidas: 11, emBranco: 19, totalQuestoes: 30
+PUT https://localhost:7009/api/tentativas/2/respostas/11
+Authorization: Bearer {{tokenBruno}}
+Content-Type: application/json
+
+{ "resposta": true }
+
+### 200 — Modo Estudo: mesma chamada com gabarito + comentário imediatos (RN07)
+PUT https://localhost:7009/api/tentativas/2/respostas/11?modoEstudo=true
+Authorization: Bearer {{tokenBruno}}
+Content-Type: application/json
+
+{ "resposta": false }
+
+### 200 — Alterar a mesma resposta (upsert, RN05): sem duplicar linha
+PUT https://localhost:7009/api/tentativas/2/respostas/11
+Authorization: Bearer {{tokenBruno}}
+Content-Type: application/json
+
+{ "resposta": false }
+
+### 200 — Deixar em branco (null explícito remove a linha — Bloco 4): respondidas volta a 10
+PUT https://localhost:7009/api/tentativas/2/respostas/11
+Authorization: Bearer {{tokenBruno}}
+Content-Type: application/json
+
+{ "resposta": null }
+
+### 409 — "Alterar resposta após finalizar" (Anexo II): resposta original mantida
+PUT https://localhost:7009/api/tentativas/1/respostas/1
+Authorization: Bearer {{tokenAna}}
+Content-Type: application/json
+
+{ "resposta": false }
+
+### 403 — Tentativa alheia (RN07): Ana altera a tentativa do Bruno
+PUT https://localhost:7009/api/tentativas/2/respostas/11
+Authorization: Bearer {{tokenAna}}
+Content-Type: application/json
+
+{ "resposta": true }
+
+### 400 — Tentativa inexistente (contrato sem 404)
+PUT https://localhost:7009/api/tentativas/999/respostas/1
+Authorization: Bearer {{tokenBruno}}
+Content-Type: application/json
+
+{ "resposta": true }
+
+### 400 — Questão de OUTRO simulado (questao 31 pertence ao Simulado 02)
+PUT https://localhost:7009/api/tentativas/2/respostas/31
+Authorization: Bearer {{tokenBruno}}
+Content-Type: application/json
+
+{ "resposta": true }
+
+### 400 — Campo ausente (binding / [JsonRequired])
+PUT https://localhost:7009/api/tentativas/2/respostas/11
+Authorization: Bearer {{tokenBruno}}
+Content-Type: application/json
+
+{ }
+
+### 401 — Sem token (middleware JWT)
+PUT https://localhost:7009/api/tentativas/2/respostas/11
+Content-Type: application/json
+
+{ "resposta": true }
+
+### 204 — Reiniciar (RN05): apaga a tentativa 2 e suas 10 respostas
+DELETE https://localhost:7009/api/tentativas/2
+Authorization: Bearer {{tokenBruno}}
+
+### 201 — Fluxo completo do reinício: nova tentativa limpa após o DELETE
+POST https://localhost:7009/api/simulados/1/tentativas
+Authorization: Bearer {{tokenBruno}}
+# → retomada: false, respondidas: 0, tempoSegundos: 0
+
+### 404 — DELETE repetido: o recurso já não existe (idempotência dentro do contrato)
+DELETE https://localhost:7009/api/tentativas/2
+Authorization: Bearer {{tokenBruno}}
+
+### 409 — Tentativa FINALIZADA: histórico preservado (RN04/RN05)
+DELETE https://localhost:7009/api/tentativas/1
+Authorization: Bearer {{tokenAna}}
+
+### 403 — Tentativa alheia (RN07): Ana tenta apagar a tentativa do Diego
+DELETE https://localhost:7009/api/tentativas/4
+Authorization: Bearer {{tokenAna}}
+
+### 404 — Tentativa inexistente
+DELETE https://localhost:7009/api/tentativas/999
+Authorization: Bearer {{tokenBruno}}
+
+### 401 — Sem token (middleware JWT)
+DELETE https://localhost:7009/api/tentativas/4

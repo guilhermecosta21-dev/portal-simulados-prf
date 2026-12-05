@@ -17,6 +17,9 @@ public class AppDbContext : DbContext
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Simulado> Simulados => Set<Simulado>();
     public DbSet<Tentativa> Tentativas => Set<Tentativa>();
+    public DbSet<Resposta> Respostas => Set<Resposta>();
+    public DbSet<Questao> Questoes => Set<Questao>();
+    public DbSet<Disciplina> Disciplinas => Set<Disciplina>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -77,6 +80,59 @@ public class AppDbContext : DbContext
             entity.HasIndex(t => new { t.UsuarioId, t.SimuladoId, t.Status })
                   .HasDatabaseName("idx_tentativas_usuario_simulado_status");
             entity.HasIndex(t => t.SimuladoId).HasDatabaseName("idx_tentativas_simulado");
+        });
+
+        // ---------------------------------------------------------- RESPOSTAS
+        // FK tentativa_id tem ON DELETE CASCADE no DDL (reinício apaga respostas — RN05).
+        modelBuilder.Entity<Resposta>(entity =>
+        {
+            entity.ToTable("respostas");
+            entity.HasKey(r => r.Id);
+
+            entity.Property(r => r.Id).HasColumnName("id");
+            entity.Property(r => r.TentativaId).HasColumnName("tentativa_id");
+            entity.Property(r => r.QuestaoId).HasColumnName("questao_id");
+            entity.Property(r => r.Valor).HasColumnName("resposta"); // TINYINT(1) <-> bool
+
+            // Uma resposta por questão/tentativa (DDL) + índice da FK de questão
+            entity.HasIndex(r => new { r.TentativaId, r.QuestaoId })
+                  .IsUnique().HasDatabaseName("uq_respostas_tentativa_questao");
+            entity.HasIndex(r => r.QuestaoId).HasDatabaseName("idx_respostas_questao");
+        });
+
+        // ---------------------------------------------------------- DISCIPLINAS
+        modelBuilder.Entity<Disciplina>(entity =>
+        {
+            entity.ToTable("disciplinas");
+            entity.HasKey(d => d.Id);
+
+            entity.Property(d => d.Id).HasColumnName("id");
+            entity.Property(d => d.Codigo).HasColumnName("codigo").HasMaxLength(10).IsRequired();
+            entity.Property(d => d.Nome).HasColumnName("nome").HasMaxLength(60).IsRequired();
+
+            entity.HasIndex(d => d.Codigo).IsUnique().HasDatabaseName("uq_disciplinas_codigo");
+        });
+
+        // ------------------------------------------------------------- QUESTOES
+        // FKs (simulado_id, disciplina_id) já existem no DDL; navegações do EF
+        // serão adicionadas apenas quando algum endpoint precisar delas.
+        modelBuilder.Entity<Questao>(entity =>
+        {
+            entity.ToTable("questoes");
+            entity.HasKey(q => q.Id);
+
+            entity.Property(q => q.Id).HasColumnName("id");
+            entity.Property(q => q.SimuladoId).HasColumnName("simulado_id");
+            entity.Property(q => q.DisciplinaId).HasColumnName("disciplina_id");
+            entity.Property(q => q.Ordem).HasColumnName("ordem");
+            entity.Property(q => q.Enunciado).HasColumnName("enunciado").HasColumnType("text").IsRequired();
+            entity.Property(q => q.Gabarito).HasColumnName("gabarito");
+            entity.Property(q => q.Comentario).HasColumnName("comentario").HasColumnType("text");
+            entity.Property(q => q.Ativo).HasColumnName("ativo").HasDefaultValue(true);
+
+            entity.HasIndex(q => new { q.SimuladoId, q.Ordem })
+                  .IsUnique().HasDatabaseName("uq_questoes_simulado_ordem");
+            entity.HasIndex(q => q.DisciplinaId).HasDatabaseName("idx_questoes_disciplina");
         });
     }
 }
