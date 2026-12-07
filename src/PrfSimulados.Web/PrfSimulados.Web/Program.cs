@@ -18,10 +18,12 @@ builder.Services.AddControllersWithViews();
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection não configurada.");
 
+// MySQL Server 26.10 nativo (sem XAMPP). AutoDetect conecta e identifica o servidor.
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)));
-// Obs.: AutoDetect conecta ao MySQL no startup (XAMPP deve estar rodando).
-// Alternativa offline: new MariaDbServerVersion(new Version(10, 4, 32)).
+// Obs.: o serviço do MySQL Server 26.10 deve estar em execução no startup.
+// Alternativa offline (sem conectar no startup):
+//   new MySqlServerVersion(new Version(26, 10, 0))  // formato YY.M.P do novo versionamento
 
 // 2) Opções JWT
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection(JwtSettings.SectionName));
