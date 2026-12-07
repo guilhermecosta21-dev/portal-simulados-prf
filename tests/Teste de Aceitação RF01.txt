@@ -1,0 +1,27 @@
+Cenário 1: Login com sucesso
+Resultado: 200 OK (Passou)
+{
+  "token": "token_gerado",
+  "expiraEm": "2026-12-07T13:38:35.447936Z",
+  "usuario": {
+    "id": 2,
+    "nome": "Ana Souza",
+    "email": "aluno@email.com",
+    "perfil": "Aluno"
+  }
+}
+Data: 07/12/2026, Segunda-feira 09:52:13 (UTC-03:00)
+
+Cenário 2: Senha Incorreta
+Resultado: 401 Unauthorized (Falhou como esperado)
+{
+  "mensagem": "Credenciais inválidas"
+}
+Data: 07/12/2026, Segunda-feira 09:52:49 (UTC-03:00)
+
+Cenário 3: Cadastro com e-mail já existente
+Resultado: 409 Conflict (Falhou como esperado)
+{
+  "mensagem": "E-mail já cadastrado"
+}
+Data: 07/12/2026, Segunda-feira 09:55:44 (UTC-03:00)
