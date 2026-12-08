@@ -1,0 +1,31 @@
+Cenário 1: Responder questão e salvar
+Resultado: 200 OK (Passou)
+{
+  "questaoId": 11,
+  "resposta": true,
+  "respondidas": 11,
+  "emBranco": 19,
+  "totalQuestoes": 30
+}
+Data: 08/12/2026, Terça-feira 18:13:21 (UTC-03:00)
+
+Cenário 2: Retomar tentativa em andamento
+Resultado: 200 OK (Passou)
+{
+  "id": 2,
+  "simuladoId": 1,
+  "status": "EM_ANDAMENTO",
+  "iniciadaEm": "2026-12-03T20:10:00",
+  "tempoSegundos": 900,
+  "respondidas": 10,
+  "qtdQuestoes": 30,
+  "retomada": true
+}
+Data: 08/12/2026, Terça-feira 16:55:18 (UTC-03:00)
+
+Cenário 3: Alterar resposta após finalizar
+Resultado: 409 Conflict (Falhou como esperado)
+{
+  "mensagem": "Tentativa finalizada não aceita alterações"
+}
+Data: 08/12/2026, Terça-feira 18:19:19 (UTC-03:00)
