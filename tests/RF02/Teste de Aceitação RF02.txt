@@ -1,0 +1,38 @@
+Cenário 1: Listar simulados por nível
+Resultado: 200 OK (Passou)
+[
+  {
+    "id": 1,
+    "titulo": "Simulado 01",
+    "descricao": "Nível Fácil: 30 itens Cebraspe cobrindo todas as disciplinas do edital.",
+    "nivel": "FACIL",
+    "qtdQuestoes": 30,
+    "statusAluno": "CONCLUIDO",
+    "tentativaId": 1
+  }
+]
+Data: 07/12/2026, Segunda-feira 11:51:24 (UTC-03:00)
+
+Cenário 2: Filtrar por dificuldade
+Resultado: 200 OK (Passou)
+[
+  {
+    "id": 1,
+    "titulo": "Simulado 01",
+    "descricao": "Nível Fácil: 30 itens Cebraspe cobrindo todas as disciplinas do edital.",
+    "nivel": "FACIL",
+    "qtdQuestoes": 30,
+    "statusAluno": "CONCLUIDO",
+    "tentativaId": 1
+  }
+]
+Data: 07/12/2026, Segunda-feira 11:55:18 (UTC-03:00)
+
+Cenário 3: Acesso sem autenticação
+Resultado: 401 Unauthorized (Falhou como esperado)
+=== RESPOSTA ===
+HTTP/1.1 401 Unauthorized
+Content-Length: 0
+Data: 07/12/2026, Segunda-feira 11:56:04 (UTC-03:00)
+Server: Kestrel
+WWW-Authenticate: Bearer
