@@ -4,6 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 using PrfSimulados.Web.Data;
 using PrfSimulados.Web.Services.Auth;
 using PrfSimulados.Web.Services.Simulados;
+using PrfSimulados.Web.Services.Tentativas;
 using PrfSimulados.Web.Settings;
 using System.Text;
 
@@ -60,6 +61,10 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 // Junto aos demais registros de serviço (após o AddScoped<IAuthService, AuthService>()):
 builder.Services.AddScoped<ISimuladoService, SimuladoService>();
 // using PrfSimulados.Web.Services.Simulados;
+
+// Junto aos demais registros de serviço:
+builder.Services.AddScoped<ITentativaService, TentativaService>();
+// using PrfSimulados.Web.Services.Tentativas;
 
 var app = builder.Build();
 

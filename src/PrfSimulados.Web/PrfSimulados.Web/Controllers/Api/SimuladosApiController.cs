@@ -3,15 +3,16 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PrfSimulados.Web.Contracts.Simulados;
+using PrfSimulados.Web.Contracts.Tentativas;
 using PrfSimulados.Web.Services.Simulados;
+using PrfSimulados.Web.Services.Tentativas;
 
 namespace PrfSimulados.Web.Controllers.Api;
 
 /// <summary>
-/// API do catálogo de simulados (Bloco 6 / RF02). Em Controllers/Api, separada
-/// dos controllers MVC que servem as Views Razor.
-/// [Authorize]: qualquer perfil autenticado pode LER (RN02); o 401 sem
-/// token/inválido é gerado pelo middleware JWT Bearer.
+/// API de simulados (Bloco 6 / RF02 / RF03). Em Controllers/Api, separada dos
+/// controllers MVC que servem as Views Razor. [Authorize]: o 401 sem token/
+/// inválido é gerado pelo middleware JWT Bearer (o contrato exige o header).
 /// </summary>
 [ApiController]
 [Route("api/simulados")]
@@ -20,13 +21,15 @@ namespace PrfSimulados.Web.Controllers.Api;
 public sealed class SimuladosApiController : ControllerBase
 {
     private readonly ISimuladoService _simuladoService;
+    private readonly ITentativaService _tentativaService;
 
-    public SimuladosApiController(ISimuladoService simuladoService)
+    public SimuladosApiController(ISimuladoService simuladoService, ITentativaService tentativaService)
     {
         _simuladoService = simuladoService;
+        _tentativaService = tentativaService;
     }
 
-    /// <summary>GET /api/simulados?nivel=FACIL|MEDIO|DIFICIL|EXTREMO — catálogo com status do aluno (200 / 401).</summary>
+    /// <summary>GET /api/simulados?nivel=... — catálogo com status do aluno (200 / 401).</summary>
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<SimuladoCatalogoItemDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -40,10 +43,6 @@ public sealed class SimuladosApiController : ControllerBase
     }
 
     /// <summary>GET /api/simulados/{id} — detalha o simulado com status do aluno (200 / 401 / 404).</summary>
-    /// <remarks>
-    /// A constraint {id:int} faz ids não numéricos caírem em 404 pelo roteamento:
-    /// o contrato deste endpoint define apenas 200/401/404 (sem 400).
-    /// </remarks>
     [HttpGet("{id:int}")]
     [ProducesResponseType(typeof(SimuladoDetalheDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -53,10 +52,7 @@ public sealed class SimuladosApiController : ControllerBase
         if (!TryObterUsuarioId(out var usuarioId))
             return Unauthorized();
 
-        // Perfil via claim "role" (Program.cs: RoleClaimType = "role"; valor 'Admin' do DDL)
-        var isAdmin = User.IsInRole("Admin");
-
-        var detalhe = await _simuladoService.DetalharAsync(id, usuarioId, isAdmin, cancellationToken);
+        var detalhe = await _simuladoService.DetalharAsync(id, usuarioId, User.IsInRole("Admin"), cancellationToken);
 
         if (detalhe is null)
             return NotFound(new { mensagem = "Simulado não encontrado" });
@@ -64,11 +60,35 @@ public sealed class SimuladosApiController : ControllerBase
         return Ok(detalhe);
     }
 
-    /// <summary>
-    /// Extrai o id do usuário do claim "sub" do JWT
-    /// (Program.cs: MapInboundClaims = false, NameClaimType = "sub").
-    /// Token sem identificação válida => 401, dentro do contrato.
-    /// </summary>
+    /// <summary>POST /api/simulados/{id}/tentativas — inicia (201) ou retoma (200) tentativa; 404.</summary>
+    /// <remarks>
+    /// RN05: no máximo 1 EM_ANDAMENTO por aluno/simulado — POST repetido é idempotente
+    /// e devolve a mesma tentativa com 200. A constraint {id:int} faz ids não numéricos
+    /// caírem em 404 pelo roteamento (o contrato não define 400 aqui).
+    /// </remarks>
+    [HttpPost("{id:int}/tentativas")]
+    [ProducesResponseType(typeof(TentativaIniciadaDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(TentativaIniciadaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)] // middleware JWT (Header Auth Bearer)
+    public async Task<IActionResult> IniciarTentativa([FromRoute] int id, CancellationToken cancellationToken)
+    {
+        if (!TryObterUsuarioId(out var usuarioId))
+            return Unauthorized();
+
+        var resultado = await _tentativaService.IniciarOuRetomarAsync(
+            id, usuarioId, User.IsInRole("Admin"), cancellationToken);
+
+        if (resultado is null)
+            return NotFound(new { mensagem = "Simulado não encontrado" });
+
+        // 201 sem Location: a Spec não define GET /api/tentativas/{id} — sem rota inventada.
+        return resultado.Retomada
+            ? Ok(resultado)
+            : StatusCode(StatusCodes.Status201Created, resultado);
+    }
+
+    /// <summary>Extrai o id do usuário do claim "sub" (Program.cs: NameClaimType = "sub").</summary>
     private bool TryObterUsuarioId(out int usuarioId)
     {
         var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
