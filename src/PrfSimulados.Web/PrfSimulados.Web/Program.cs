@@ -1,10 +1,11 @@
-using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using PrfSimulados.Web.Data;
 using PrfSimulados.Web.Services.Auth;
+using PrfSimulados.Web.Services.Simulados;
 using PrfSimulados.Web.Settings;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -55,6 +56,10 @@ builder.Services.AddAuthorization();
 
 // 4) Camada de serviço (DI)
 builder.Services.AddScoped<IAuthService, AuthService>();
+
+// Junto aos demais registros de serviço (após o AddScoped<IAuthService, AuthService>()):
+builder.Services.AddScoped<ISimuladoService, SimuladoService>();
+// using PrfSimulados.Web.Services.Simulados;
 
 var app = builder.Build();
 
