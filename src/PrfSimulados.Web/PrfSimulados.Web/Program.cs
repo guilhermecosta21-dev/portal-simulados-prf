@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using PrfSimulados.Web.Data;
 using PrfSimulados.Web.Services.Auth;
+using PrfSimulados.Web.Services.Questoes;
 using PrfSimulados.Web.Services.Simulados;
 using PrfSimulados.Web.Services.Tentativas;
 using PrfSimulados.Web.Settings;
@@ -65,6 +66,10 @@ builder.Services.AddScoped<ISimuladoService, SimuladoService>();
 // Junto aos demais registros de serviço:
 builder.Services.AddScoped<ITentativaService, TentativaService>();
 // using PrfSimulados.Web.Services.Tentativas;
+
+// Junto aos demais registros de serviço:
+builder.Services.AddScoped<IQuestaoService, QuestaoService>();
+// using PrfSimulados.Web.Services.Questoes;
 
 var app = builder.Build();
 
