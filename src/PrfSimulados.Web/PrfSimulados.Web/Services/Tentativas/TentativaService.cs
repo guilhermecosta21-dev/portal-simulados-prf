@@ -185,6 +185,11 @@ public sealed class TentativaService : ITentativaService
         if (tentativa.Status == StatusTentativa.Finalizada)
             return SalvarRespostaResult.Conflito();
 
+        // RF03: registra o tempo decorrido a cada auto-save, para que a retomada
+        // (POST .../tentativas) devolva o cronômetro de onde parou. A entidade está
+        // rastreada (FromSqlRaw), então o SaveChanges persiste o valor.
+        tentativa.TempoSegundos = (int)Math.Max(0, (DateTime.UtcNow - tentativa.IniciadaEm).TotalSeconds);
+
         // A questão precisa existir, pertencer ao simulado da tentativa e estar
         // ativa (RN04: exclusão lógica). Qualquer violação => 400.
         var questao = await _db.Questoes.AsNoTracking()
@@ -225,6 +230,8 @@ public sealed class TentativaService : ITentativaService
             await _db.Respostas
                 .Where(r => r.TentativaId == tentativaId && r.QuestaoId == questaoId)
                 .ExecuteDeleteAsync(cancellationToken);
+
+            await _db.SaveChangesAsync(cancellationToken); // grava o tempo atualizado
         }
 
         // Placar seguro para o cartão-resposta (sem correção — RN07 no Prova Real)
@@ -293,4 +300,188 @@ public sealed class TentativaService : ITentativaService
 
         return ReiniciarTentativaStatus.Sucesso; // 204 sem corpo
     }
+
+    // ========================================================================
+    // POST /api/tentativas/{id}/finalizar → 200 / 403 / 409 (RF04 / RN03)
+    // ========================================================================
+
+    public async Task<FinalizarTentativaResult> FinalizarAsync(
+        int tentativaId, int usuarioId, bool isAdmin, CancellationToken cancellationToken = default)
+    {
+        // Transação + lock FOR UPDATE: o mesmo lock usado pelo PUT de respostas e
+        // pelo DELETE. Impede que um auto-save grave resposta entre a leitura do
+        // banco e o cálculo do placar (boletim sempre consistente com as respostas).
+        await using var transacao = await _db.Database.BeginTransactionAsync(cancellationToken);
+
+        var tentativa = (await _db.Tentativas
+            .FromSqlRaw("SELECT * FROM tentativas WHERE id = {0} FOR UPDATE", tentativaId)
+            .ToListAsync(cancellationToken)).FirstOrDefault();
+
+        // Contrato sem 404: inexistente não permite a transição de estado => 409
+        if (tentativa is null)
+            return FinalizarTentativaResult.Conflito("Não é possível finalizar: tentativa inexistente.");
+
+        // RN07: aluno só finaliza as próprias; Admin acessa todas
+        if (tentativa.UsuarioId != usuarioId && !isAdmin)
+            return FinalizarTentativaResult.Proibido(); // 403
+
+        // RN05: após finalizada não aceita alterações (finalizar de novo => 409)
+        if (tentativa.Status == StatusTentativa.Finalizada)
+            return FinalizarTentativaResult.Conflito("Esta tentativa já foi finalizada.");
+
+        // ---------------------------------------------------- Apuração (RN03)
+        var questoes = await _db.Questoes.AsNoTracking()
+            .Where(q => q.SimuladoId == tentativa.SimuladoId)
+            .Select(q => new { q.Id, q.Gabarito, q.Ativo })
+            .ToListAsync(cancellationToken);
+
+        var respostas = await _db.Respostas.AsNoTracking()
+            .Where(r => r.TentativaId == tentativaId)
+            .Select(r => new { r.QuestaoId, r.Valor })
+            .ToListAsync(cancellationToken);
+
+        var marcadas = respostas.ToDictionary(r => r.QuestaoId, r => r.Valor);
+
+        // RN04: conjunto da prova = questões ativas + inativadas QUE POSSUEM RESPOSTA
+        // (histórico preservado). É exatamente o conjunto que o GET .../questoes
+        // devolve para uma tentativa FINALIZADA — boletim e revisão sempre batem.
+        var conjunto = questoes.Where(q => q.Ativo || marcadas.ContainsKey(q.Id)).ToList();
+
+        int acertos = 0, erros = 0, respondidas = 0;
+        foreach (var q in conjunto)
+        {
+            if (!marcadas.TryGetValue(q.Id, out var valor)) continue; // ausência = branco
+            respondidas++;
+            if (valor == q.Gabarito) acertos++; else erros++;
+        }
+
+        var total = conjunto.Count;
+        var emBranco = total - respondidas;
+        var notaLiquida = acertos - erros; // critério Cebraspe (CHECK do DDL satisfeito)
+
+        // ---------------------------------------------------- Consolidação
+        var agora = DateTime.UtcNow;
+        tentativa.Status = StatusTentativa.Finalizada;
+        tentativa.FinalizadaEm = agora;
+        tentativa.Acertos = acertos;
+        tentativa.Erros = erros;
+        tentativa.EmBranco = emBranco;
+        tentativa.NotaLiquida = notaLiquida;
+        // Cronômetro: o contrato do finalizar não tem corpo, então o tempo é
+        // consolidado no servidor (janela iniciada_em → finalizada_em).
+        tentativa.TempoSegundos = (int)Math.Max(0, (agora - tentativa.IniciadaEm).TotalSeconds);
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await transacao.CommitAsync(cancellationToken);
+
+        return FinalizarTentativaResult.ComSucesso(new TentativaFinalizadaDto(
+            tentativa.Id, tentativa.SimuladoId, tentativa.Status, agora,
+            tentativa.TempoSegundos, total, acertos, erros, emBranco, notaLiquida));
+    }
+
+    // ========================================================================
+    // GET /api/tentativas/{id}/resultado → 200 / 403 / 404 (RF04 / RN03 / RN06)
+    // ========================================================================
+
+    public async Task<ObterResultadoResult> ObterResultadoAsync(
+        int tentativaId, int usuarioId, bool isAdmin, CancellationToken cancellationToken = default)
+    {
+        var tentativa = await _db.Tentativas.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == tentativaId, cancellationToken);
+
+        if (tentativa is null)
+            return ObterResultadoResult.NaoEncontrado("Tentativa não encontrada");
+
+        // RN07 / Anexo II: tentativa alheia => 403 ANTES de qualquer cálculo,
+        // garantindo que nenhum dado do outro aluno seja processado ou exposto.
+        if (tentativa.UsuarioId != usuarioId && !isAdmin)
+            return ObterResultadoResult.Proibido();
+
+        // O resultado só existe após finalizar (placar NULL até lá — Bloco 4).
+        // Contrato sem 409: recurso inexistente => 404.
+        if (tentativa.Status != StatusTentativa.Finalizada)
+            return ObterResultadoResult.NaoEncontrado("Resultado ainda não disponível: a tentativa está em andamento.");
+
+        var simulado = await _db.Simulados.AsNoTracking()
+            .FirstAsync(s => s.Id == tentativa.SimuladoId, cancellationToken);
+
+        // ---------------------------------------- Diagnóstico por disciplina
+        // Não há tabela de diagnóstico no Bloco 4: calculamos a partir das respostas.
+        var questoes = await _db.Questoes.AsNoTracking()
+            .Where(q => q.SimuladoId == tentativa.SimuladoId)
+            .Select(q => new { q.Id, q.DisciplinaId, q.Gabarito, q.Ativo })
+            .ToListAsync(cancellationToken);
+
+        var respostas = await _db.Respostas.AsNoTracking()
+            .Where(r => r.TentativaId == tentativaId)
+            .Select(r => new { r.QuestaoId, r.Valor })
+            .ToListAsync(cancellationToken);
+
+        var marcadas = respostas.ToDictionary(r => r.QuestaoId, r => r.Valor);
+
+        // RN04: mesmo conjunto do finalizar e do GET .../questoes (FINALIZADA):
+        // ativas + inativadas QUE POSSUEM RESPOSTA — boletim, revisão e gráfico batem.
+        var conjunto = questoes.Where(q => q.Ativo || marcadas.ContainsKey(q.Id)).ToList();
+
+        var disciplinaIds = conjunto.Select(q => q.DisciplinaId).Distinct().ToList();
+        var disciplinas = await _db.Disciplinas.AsNoTracking()
+            .Where(d => disciplinaIds.Contains(d.Id))
+            .Select(d => new { d.Id, d.Codigo, d.Nome })
+            .ToListAsync(cancellationToken);
+        var infoDisciplinas = disciplinas.ToDictionary(d => d.Id);
+
+        var diagnosticos = conjunto
+            .GroupBy(q => q.DisciplinaId)
+            .Select(g =>
+            {
+                int acertos = 0, erros = 0, respondidas = 0;
+                foreach (var q in g)
+                {
+                    if (!marcadas.TryGetValue(q.Id, out var valor)) continue; // ausência = branco
+                    respondidas++;
+                    if (valor == q.Gabarito) acertos++; else erros++;
+                }
+
+                var total = g.Count();
+                var nota = acertos - erros;                       // RN03
+                var pct = CalcularAproveitamento(nota, total);    // RN03
+                var info = infoDisciplinas[g.Key];
+
+                return new DiagnosticoDisciplinaDto(
+                    info.Id, info.Codigo, info.Nome,
+                    total, acertos, erros, total - respondidas,
+                    nota, pct, ClassificarDesempenho(pct));        // RN06
+            })
+            .OrderBy(d => d.DisciplinaId) // ordem estável do edital (seed)
+            .ToList();
+
+        // Boletim geral: valores PERSISTIDOS pelo finalizar (fonte única — RN05)
+        var totalGeral = conjunto.Count;
+        var acertosGeral = tentativa.Acertos ?? 0;
+        var errosGeral = tentativa.Erros ?? 0;
+        var brancoGeral = tentativa.EmBranco ?? 0;
+        var notaGeral = tentativa.NotaLiquida ?? 0;
+
+        return ObterResultadoResult.ComSucesso(new ResultadoTentativaDto(
+            tentativa.Id, tentativa.SimuladoId, simulado.Titulo, simulado.Nivel,
+            tentativa.FinalizadaEm ?? tentativa.IniciadaEm, // finalizar sempre preenche; coalesce defensivo
+            tentativa.TempoSegundos,
+            totalGeral, acertosGeral, errosGeral, brancoGeral, notaGeral,
+            CalcularAproveitamento(notaGeral, totalGeral),
+            diagnosticos));
+    }
+
+    /// <summary>RN03: max(0, nota líquida ÷ total × 100), arredondado (meio para cima).</summary>
+    private static int CalcularAproveitamento(int notaLiquida, int totalQuestoes)
+    {
+        if (totalQuestoes <= 0) return 0;
+        var pct = (double)notaLiquida / totalQuestoes * 100.0;
+        return (int)Math.Round(Math.Max(0, pct), MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>RN06: ≥70% Melhor | 50–69% Precisa Melhorar | &lt;50% Ruim.</summary>
+    private static string ClassificarDesempenho(int aproveitamento) =>
+        aproveitamento >= 70 ? ClassificacaoDesempenho.Melhor
+        : aproveitamento >= 50 ? ClassificacaoDesempenho.PrecisaMelhorar
+        : ClassificacaoDesempenho.Ruim;
 }

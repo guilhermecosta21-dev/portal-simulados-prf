@@ -126,4 +126,63 @@ public sealed class TentativasApiController : ControllerBase
         var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
         return int.TryParse(sub, out usuarioId);
     }
+
+    /// <summary>POST /api/tentativas/{id}/finalizar — finaliza e calcula a nota líquida (200 / 403 / 409).</summary>
+    /// <remarks>
+    /// RN03: acerto +1, erro −1, branco 0; nota = acertos − erros. RN05: após FINALIZADA
+    /// não aceita alterações (novo finalizar => 409). RN07: aluno só finaliza as próprias.
+    /// O contrato NÃO define 404/400: tentativa inexistente também resulta em 409
+    /// (estado não permite a transição). O diagnóstico por disciplina (RN06) é do
+    /// GET /api/tentativas/{id}/resultado.
+    /// </remarks>
+    [HttpPost("{id:int}/finalizar")]
+    [ProducesResponseType(typeof(TentativaFinalizadaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)] // middleware JWT (Header Auth Bearer)
+    public async Task<IActionResult> Finalizar([FromRoute] int id, CancellationToken cancellationToken)
+    {
+        if (!TryObterUsuarioId(out var usuarioId))
+            return Unauthorized();
+
+        var resultado = await _tentativaService.FinalizarAsync(
+            id, usuarioId, User.IsInRole("Admin"), cancellationToken);
+
+        return resultado.Status switch
+        {
+            FinalizarTentativaStatus.Sucesso => Ok(resultado.Dados),
+            FinalizarTentativaStatus.TentativaAlheia => StatusCode(StatusCodes.Status403Forbidden,
+                new { mensagem = "Você não tem permissão para acessar esta tentativa" }),
+            _ => Conflict(new { mensagem = resultado.Mensagem })
+        };
+    }
+
+    /// <summary>GET /api/tentativas/{id}/resultado — boletim + diagnóstico por disciplina (200 / 403 / 404).</summary>
+    /// <remarks>
+    /// RN03: nota líquida = acertos − erros; aproveitamento = max(0, nota ÷ total × 100).
+    /// RN06: ≥70% MELHOR, 50–69% PRECISA_MELHORAR, &lt;50% RUIM.
+    /// RN07: aluno só acessa resultados próprios (403 sem vazar dados); Admin acessa todos.
+    /// Tentativa inexistente ou ainda EM_ANDAMENTO => 404 (contrato sem 409/400).
+    /// </remarks>
+    [HttpGet("{id:int}/resultado")]
+    [ProducesResponseType(typeof(ResultadoTentativaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)] // middleware JWT (Header Auth Bearer)
+    public async Task<IActionResult> ObterResultado([FromRoute] int id, CancellationToken cancellationToken)
+    {
+        if (!TryObterUsuarioId(out var usuarioId))
+            return Unauthorized();
+
+        var resultado = await _tentativaService.ObterResultadoAsync(
+            id, usuarioId, User.IsInRole("Admin"), cancellationToken);
+
+        return resultado.Status switch
+        {
+            ObterResultadoStatus.Sucesso => Ok(resultado.Dados),
+            ObterResultadoStatus.TentativaAlheia => StatusCode(StatusCodes.Status403Forbidden,
+                new { mensagem = "Você não tem permissão para acessar esta tentativa" }),
+            _ => NotFound(new { mensagem = resultado.Mensagem })
+        };
+    }
 }
