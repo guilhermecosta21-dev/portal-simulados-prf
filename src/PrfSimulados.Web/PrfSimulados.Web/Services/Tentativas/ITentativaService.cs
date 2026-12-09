@@ -5,37 +5,33 @@ namespace PrfSimulados.Web.Services.Tentativas;
 
 public interface ITentativaService
 {
-    /// <summary>
-    /// Inicia uma tentativa (201) ou retoma a EM_ANDAMENTO existente (200) — RN05.
-    /// Retorna null quando o simulado não existe ou é rascunho para não-Admin
-    /// (o controller converte null em 404, conforme Bloco 6).
-    /// </summary>
+    /// <summary>Inicia (201) ou retoma (200) a tentativa EM_ANDAMENTO — RN05.</summary>
     Task<TentativaIniciadaDto?> IniciarOuRetomarAsync(
         int simuladoId, int usuarioId, bool isAdmin, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Lista as questões da tentativa (filtro opcional por disciplina) com as
-    /// respostas já marcadas (RF03). RN07: gabarito/comentário só com a tentativa
-    /// FINALIZADA; aluno só acessa tentativas próprias (Admin acessa todas).
-    /// </summary>
+    /// <summary>Lista questões + respostas marcadas; gabarito só com FINALIZADA (RN07).</summary>
     Task<ListarQuestoesResult> ListarQuestoesAsync(
         int tentativaId, int usuarioId, bool isAdmin,
         int? disciplinaId, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Salva/altera a resposta de uma questão (RN05: upsert enquanto EM_ANDAMENTO).
-    /// resposta null = deixar em branco (remove a linha — Bloco 4). modoEstudo
-    /// acrescenta gabarito/comentário ao retorno (RN07). Finalizada => 409.
-    /// </summary>
+    /// <summary>Salva/altera resposta (upsert). null = branco. Finalizada => 409.</summary>
     Task<SalvarRespostaResult> SalvarRespostaAsync(
         int tentativaId, int questaoId, int usuarioId, bool isAdmin,
         bool? resposta, bool modoEstudo, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Reinicia o simulado: apaga a tentativa EM_ANDAMENTO e suas respostas (RN05).
-    /// A confirmação prévia é responsabilidade da UI. Tentativa FINALIZADA => 409
-    /// (histórico preservado); alheia => 403; inexistente => 404.
-    /// </summary>
+    /// <summary>Reinicia: apaga a tentativa EM_ANDAMENTO e suas respostas (RN05).</summary>
     Task<ReiniciarTentativaStatus> ReiniciarAsync(
+        int tentativaId, int usuarioId, bool isAdmin, CancellationToken cancellationToken = default);
+
+    /// <summary>Finaliza e consolida o placar Cebraspe (RN03). Alheia => 403; demais => 409.</summary>
+    Task<FinalizarTentativaResult> FinalizarAsync(
+        int tentativaId, int usuarioId, bool isAdmin, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Boletim + diagnóstico por disciplina (RF04 / RN03 / RN06).
+    /// RN07: aluno só acessa resultados próprios (Admin acessa todos) => 403.
+    /// Inexistente ou ainda EM_ANDAMENTO => 404 (o contrato não define 409/400).
+    /// </summary>
+    Task<ObterResultadoResult> ObterResultadoAsync(
         int tentativaId, int usuarioId, bool isAdmin, CancellationToken cancellationToken = default);
 }

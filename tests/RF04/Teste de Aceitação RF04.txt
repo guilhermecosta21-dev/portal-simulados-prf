@@ -1,0 +1,140 @@
+Cenário 1: Cálculo da nota líquida
+Resultado: 200 OK (Passou)
+{
+  "tentativaId": 1,
+  "simuladoId": 1,
+  "simuladoTitulo": "Simulado 01",
+  "nivel": "FACIL",
+  "finalizadaEm": "2026-12-01T19:42:00",
+  "tempoSegundos": 2520,
+  "totalQuestoes": 30,
+  "acertos": 20,
+  "erros": 6,
+  "emBranco": 4,
+  "notaLiquida": 14,
+  "aproveitamento": 47
+}
+Data: 09/12/2026, Quarta-feira 06:49:25 (UTC-03:00)
+
+Cenário 2: Diagnóstico por disciplina
+Resultado: 200 OK (Passou)
+{
+  "disciplinas": [
+    {
+      "disciplinaId": 1,
+      "codigo": "PORT",
+      "nome": "Língua Portuguesa",
+      "totalQuestoes": 5,
+      "acertos": 4,
+      "erros": 1,
+      "emBranco": 0,
+      "notaLiquida": 3,
+      "aproveitamento": 60,
+      "classificacao": "PRECISA_MELHORAR"
+    },
+    {
+      "disciplinaId": 2,
+      "codigo": "DIR_ADM",
+      "nome": "Direito Administrativo",
+      "totalQuestoes": 4,
+      "acertos": 2,
+      "erros": 1,
+      "emBranco": 1,
+      "notaLiquida": 1,
+      "aproveitamento": 25,
+      "classificacao": "RUIM"
+    },
+    {
+      "disciplinaId": 3,
+      "codigo": "DIR_CONST",
+      "nome": "Direito Constitucional",
+      "totalQuestoes": 4,
+      "acertos": 3,
+      "erros": 1,
+      "emBranco": 0,
+      "notaLiquida": 2,
+      "aproveitamento": 50,
+      "classificacao": "PRECISA_MELHORAR"
+    },
+    {
+      "disciplinaId": 4,
+      "codigo": "LEG_PRF",
+      "nome": "Legislação PRF & CTB",
+      "totalQuestoes": 3,
+      "acertos": 1,
+      "erros": 1,
+      "emBranco": 1,
+      "notaLiquida": 0,
+      "aproveitamento": 0,
+      "classificacao": "RUIM"
+    },
+    {
+      "disciplinaId": 5,
+      "codigo": "ETICA",
+      "nome": "Ética no Serviço Público",
+      "totalQuestoes": 3,
+      "acertos": 3,
+      "erros": 0,
+      "emBranco": 0,
+      "notaLiquida": 3,
+      "aproveitamento": 100,
+      "classificacao": "MELHOR"
+    },
+    {
+      "disciplinaId": 6,
+      "codigo": "ADM_MAT",
+      "nome": "Administração & Materiais",
+      "totalQuestoes": 3,
+      "acertos": 2,
+      "erros": 0,
+      "emBranco": 1,
+      "notaLiquida": 2,
+      "aproveitamento": 67,
+      "classificacao": "PRECISA_MELHORAR"
+    },
+    {
+      "disciplinaId": 7,
+      "codigo": "ARQ",
+      "nome": "Arquivologia",
+      "totalQuestoes": 2,
+      "acertos": 1,
+      "erros": 1,
+      "emBranco": 0,
+      "notaLiquida": 0,
+      "aproveitamento": 0,
+      "classificacao": "RUIM"
+    },
+    {
+      "disciplinaId": 8,
+      "codigo": "INF",
+      "nome": "Noções de Informática",
+      "totalQuestoes": 3,
+      "acertos": 2,
+      "erros": 1,
+      "emBranco": 0,
+      "notaLiquida": 1,
+      "aproveitamento": 33,
+      "classificacao": "RUIM"
+    },
+    {
+      "disciplinaId": 9,
+      "codigo": "RLM",
+      "nome": "Raciocínio Lógico",
+      "totalQuestoes": 3,
+      "acertos": 2,
+      "erros": 0,
+      "emBranco": 1,
+      "notaLiquida": 2,
+      "aproveitamento": 67,
+      "classificacao": "PRECISA_MELHORAR"
+    }
+  ]
+}
+Data: 09/12/2026, Quarta-feira 06:55:38 (UTC-03:00)
+
+Cenário 3: Resultado de outro usuário
+Resultado: 403 Forbidden (Falhou como esperado)
+{
+  "mensagem": "Você não tem permissão para acessar esta tentativa"
+}
+Data: 09/12/2026, Quarta-feira 06:59:10 (UTC-03:00)
