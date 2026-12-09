@@ -155,4 +155,117 @@ public sealed class SimuladoService : ISimuladoService
 
         return (StatusAluno.NaoIniciado, null);
     }
+
+    // ========================================================================
+    // POST /api/simulados → 201 / 400 (RF05 — Admin; 403 resolvido no controller)
+    // ========================================================================
+
+    public async Task<CriarSimuladoResult> CriarAsync(
+        CriarSimuladoRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var titulo = request.Titulo?.Trim() ?? string.Empty;
+        var descricao = string.IsNullOrWhiteSpace(request.Descricao) ? null : request.Descricao.Trim();
+        var nivel = request.Nivel?.Trim().ToUpperInvariant() ?? string.Empty;
+
+        // Limites do DDL (Bloco 4) + níveis válidos. Acumula todos os erros para
+        // que o painel Admin exiba a lista completa de uma só vez.
+        var erros = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(titulo))
+            erros.Add("O título é obrigatório.");
+        else if (titulo.Length > 100)
+            erros.Add("O título deve ter no máximo 100 caracteres.");
+
+        if (descricao is not null && descricao.Length > 300)
+            erros.Add("A descrição deve ter no máximo 300 caracteres.");
+
+        var quantidade = NivelSimulado.QuantidadeQuestoes(nivel);
+        if (quantidade is null)
+            erros.Add("Nível inválido. Use FACIL, MEDIO, DIFICIL ou EXTREMO.");
+
+        if (erros.Count > 0)
+            return CriarSimuladoResult.Invalido(erros);
+
+        var simulado = new Simulado
+        {
+            Titulo = titulo,
+            Descricao = descricao,
+            Nivel = nivel,
+            QtdQuestoes = quantidade!.Value, // derivada do nível — CHECK do DDL / RN04
+            Publicado = false                // nasce rascunho: 0 questões (RN04)
+        };
+
+        _db.Simulados.Add(simulado);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return CriarSimuladoResult.ComSucesso(new SimuladoCriadoDto(
+            simulado.Id, simulado.Titulo, simulado.Descricao,
+            simulado.Nivel, simulado.QtdQuestoes, simulado.Publicado));
+    }
+
+    // ========================================================================
+    // PUT /api/simulados/{id} → 200 / 400 / 404 (RF05 — Admin; 403 no controller)
+    // ========================================================================
+
+    public async Task<AtualizarSimuladoResult> AtualizarAsync(
+        int id, AtualizarSimuladoRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var titulo = request.Titulo?.Trim() ?? string.Empty;
+        // PUT é substituição: descrição em branco/null limpa o campo (VARCHAR(300) NULL)
+        var descricao = string.IsNullOrWhiteSpace(request.Descricao) ? null : request.Descricao.Trim();
+
+        var erros = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(titulo))
+            erros.Add("O título é obrigatório.");
+        else if (titulo.Length > 100)
+            erros.Add("O título deve ter no máximo 100 caracteres.");
+
+        if (descricao is not null && descricao.Length > 300)
+            erros.Add("A descrição deve ter no máximo 300 caracteres.");
+
+        if (request.Publicado is null)
+            erros.Add("Informe o campo publicado (true ou false).");
+
+        if (erros.Count > 0)
+            return AtualizarSimuladoResult.Invalido(erros);
+
+        // Transação + lock FOR UPDATE: a contagem de questões ativas não pode mudar
+        // entre a verificação da RN04 e a gravação (cadastro/inativação concorrentes).
+        await using var transacao = await _db.Database.BeginTransactionAsync(cancellationToken);
+
+        var simulado = (await _db.Simulados
+            .FromSqlRaw("SELECT * FROM simulados WHERE id = {0} FOR UPDATE", id)
+            .ToListAsync(cancellationToken)).FirstOrDefault();
+
+        if (simulado is null)
+            return AtualizarSimuladoResult.NaoEncontrado(); // 404
+
+        // RN04: conta apenas questões ATIVAS (exclusão lógica não conta para publicação)
+        var questoesAtivas = await _db.Questoes
+            .CountAsync(q => q.SimuladoId == id && q.Ativo, cancellationToken);
+
+        if (request.Publicado!.Value && questoesAtivas != simulado.QtdQuestoes)
+        {
+            // Contrato sem 409: violação de regra de publicação é dado inválido (400).
+            // Cenário do Anexo II: simulado com 29 de 30 não pode ser publicado.
+            return AtualizarSimuladoResult.Invalido(new[]
+            {
+                $"Não é possível publicar: o simulado possui {questoesAtivas} de {simulado.QtdQuestoes} " +
+                $"questões ativas (nível {simulado.Nivel}). Complete o banco de questões antes de publicar."
+            });
+        }
+
+        // nivel e qtd_questoes permanecem intactos: não fazem parte deste contrato.
+        simulado.Titulo = titulo;
+        simulado.Descricao = descricao;
+        simulado.Publicado = request.Publicado.Value; // despublicar é sempre permitido
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await transacao.CommitAsync(cancellationToken);
+
+        return AtualizarSimuladoResult.ComSucesso(new SimuladoAtualizadoDto(
+            simulado.Id, simulado.Titulo, simulado.Descricao, simulado.Nivel,
+            simulado.QtdQuestoes, simulado.Publicado, questoesAtivas));
+    }
 }

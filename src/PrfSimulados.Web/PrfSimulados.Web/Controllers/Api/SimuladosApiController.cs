@@ -94,4 +94,60 @@ public sealed class SimuladosApiController : ControllerBase
         var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
         return int.TryParse(sub, out usuarioId);
     }
+
+    /// <summary>POST /api/simulados — cria simulado em rascunho (Admin): 201 / 400 / 403.</summary>
+    /// <remarks>
+    /// RN02: somente perfil 'Admin' (claim "role"). Aluno autenticado => 403 e nada
+    /// é gravado; sem token => 401 pelo middleware JWT. A quantidade de questões é
+    /// derivada do nível (RN04) e "publicado" nasce sempre false — a publicação é
+    /// do PUT /api/simulados/{id}. O 201 usa Location para GET /api/simulados/{id}.
+    /// </remarks>
+    [HttpPost]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(SimuladoCriadoDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)] // middleware JWT (Header Auth Bearer)
+    public async Task<IActionResult> Criar(
+        [FromBody] CriarSimuladoRequestDto? request, CancellationToken cancellationToken)
+    {
+        // Corpo ausente cai nas validações de campos (400), dentro do contrato
+        var resultado = await _simuladoService.CriarAsync(request ?? new CriarSimuladoRequestDto(), cancellationToken);
+
+        if (resultado.Status == CriarSimuladoStatus.DadosInvalidos)
+            return BadRequest(new { mensagem = "Dados inválidos", erros = resultado.Erros });
+
+        // Location: /api/simulados/{id} — action Detalhar já existente neste controller
+        return CreatedAtAction(nameof(Detalhar), new { id = resultado.Dados!.Id }, resultado.Dados);
+    }
+
+    /// <summary>PUT /api/simulados/{id} — atualiza dados e publica/despublica (Admin): 200 / 400 / 403 / 404.</summary>
+    /// <remarks>
+    /// RN02: somente 'Admin' (Aluno => 403 sem gravar; sem token => 401 do middleware).
+    /// RN04: publicar exige exatamente qtd_questoes ATIVAS do nível — caso contrário 400
+    /// (o contrato não define 409). Despublicar é sempre permitido. "nivel" e
+    /// "qtdQuestoes" não fazem parte do request e não são alterados.
+    /// </remarks>
+    [HttpPut("{id:int}")]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(SimuladoAtualizadoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)] // middleware JWT (Header Auth Bearer)
+    public async Task<IActionResult> Atualizar(
+        [FromRoute] int id,
+        [FromBody] AtualizarSimuladoRequestDto? request,
+        CancellationToken cancellationToken)
+    {
+        var resultado = await _simuladoService.AtualizarAsync(
+            id, request ?? new AtualizarSimuladoRequestDto(), cancellationToken);
+
+        return resultado.Status switch
+        {
+            AtualizarSimuladoStatus.Sucesso => Ok(resultado.Dados),
+            AtualizarSimuladoStatus.NaoEncontrado => NotFound(new { mensagem = "Simulado não encontrado" }),
+            _ => BadRequest(new { mensagem = "Dados inválidos", erros = resultado.Erros })
+        };
+    }
 }
