@@ -1,14 +1,41 @@
-# Portal de Simulados PRF
+# 🚔 Portal de Simulados PRF — Agente Administrativo
 
-Plataforma web de simulados voltada à preparação de candidatos para concursos da Polícia Rodoviária Federal (PRF), com questões no formato Certo ou Errado, acompanhamento de desempenho e gerenciamento administrativo.
+> Plataforma preparatória para o concurso da **Polícia Rodoviária Federal (PRF)** — cargo de Agente Administrativo, banca **Cebraspe**. Treine no padrão real da prova: julgamento Certo/Errado, com erro anulando um acerto, em volume e dificuldade progressivos.
 
-O projeto foi desenvolvido como parte do projeto final do curso Técnico em Desenvolvimento de Sistemas do SENAI, utilizando práticas de desenvolvimento orientado a requisitos e Spec-Driven Design.
+![Badge .NET 11](https://img.shields.io/badge/.NET-11.0-512BD4)
+![Badge MySQL](https://img.shields.io/badge/MySQL-26.10-4479A1)
+![Badge JWT](https://img.shields.io/badge/Auth-JWT%20Bearer-000000)
+![Badge License](https://img.shields.io/badge/License-MIT-green)
 
-## Objetivo
+---
 
-Disponibilizar um ambiente de estudos no qual os candidatos possam realizar simulados, acompanhar seus resultados, identificar dificuldades por disciplina e revisar questões.
+## 🎯 Visão Geral
 
-A plataforma também oferece recursos administrativos para gerenciamento de simulados e questões.
+Candidatos ao concurso da PRF têm dificuldade de treinar no padrão real da banca Cebraspe: questões de julgamento Certo/Errado onde o erro anula um acerto, em volumes de 30, 50, 80 ou 120 questões e em dificuldades progressivas.
+
+O **Portal de Simulados PRF** resolve esse problema oferecendo:
+
+- ✅ **5 simulados** organizados por nível (Fácil → Médio → Difícil → Extremo)
+- ✅ **Salvamento automático** de cada resposta no servidor (MySQL)
+- ✅ **Modo Prova Real** (sem gabarito) e **Modo Estudo** (com comentário imediato)
+- ✅ **Boletim Oficial** com nota líquida Cebraspe e diagnóstico por disciplina
+- ✅ **Retomada** da tentativa em andamento (mesmo fechando o navegador)
+- ✅ **Painel Admin** para gestão completa de simulados e banco de questões
+
+---
+
+## 🛠️ Stack Tecnológica
+
+| Camada | Tecnologia |
+|---|---|
+| **Back-end** | ASP.NET Core MVC (.NET 11) com C# |
+| **Front-end** | Razor Views + HTML5 + CSS3 + JavaScript puro + Tailwind CSS |
+| **Gráficos** | Chart.js (tela de Resultado e Diagnóstico) |
+| **Banco de Dados** | MySQL Server 26.10 + Workbench 26.10 |
+| **ORM** | Entity Framework Core (Microting.EntityFrameworkCore.MySql 11.0.0) |
+| **Autenticação** | JWT Bearer + BCrypt (hash de senhas) |
+
+---
 
 ## Funcionalidades
 
@@ -38,197 +65,47 @@ O sistema está organizado em cinco requisitos funcionais:
 
 ```text
 portal-simulados-prf/
-│
 ├── database/
-│   ├── 01_ddl.sql
-│   ├── 02_dml.sql
-│   └── DER.png
-│
+│   ├── der.png            # Diagrama Entidade-Relacionamento
+│   ├── 01_ddl.sql            # Script de criação do banco
+│   └── 02_dml.sql           # Dados fictícios de teste
 ├── docs/
-│   ├── ESPECIFICACAO.md
-│   ├── RELATO-IA.md
 │   └── wireframes/
-│       └── WF01-Autenticacao.drawio.png
-│
-├── src/
-│   └── PrfSimulados.Web/
-│       └── PrfSimulados.Web/
-│
-├── tests/
-│   ├── RF01/
-│   ├── RF02/
-│   ├── RF03/
-│   ├── RF04/
-│   ├── RF05/
-│   └── CENARIOS-ACEITACAO.md
-│
+│       ├── WF01.png
+│       ├── WF02.png
+│       ├── WF03.png
+│       ├── WF04.png
+│       ├── WF05.png
+│       ├── spec.docx
+│       ├── relato-ia.md
+        └── video-demonstração.mp4
+├── PortalSimuladosPrf/    # Projeto ASP.NET Core MVC
+│   ├── Controllers/
+│   │   ├── Api/           # Controllers de API REST
+│   │   └── [MVC].cs       # Controllers de Views Razor
+│   ├── Contracts/         # DTOs de entrada/saída
+│   ├── Data/              # DbContext + entidades
+│   ├── Models/
+│   ├── Services/          # Camada de serviço (lógica de negócio)
+│   ├── Views/             # Telas Razor
+│   └── wwwroot/
+│       └── js/            # JavaScript das telas
 └── README.md
 ```
 ```
 
-## Banco de dados
+---
 
-O banco de dados utilizado é o MySQL, com o nome:
-
-`portal_simulados_prf`
-
-O modelo possui seis entidades principais:
-
-- Usuários
-- Disciplinas
-- Simulados
-- Questões
-- Tentativas
-- Respostas
-
-O diagrama entidade-relacionamento está disponível em `database/DER.png`.
-
-### Preparação do banco
-
-1. Inicie o serviço do MySQL.
-2. Abra um cliente MySQL.
-3. Execute o script `database/01_ddl.sql` para criar o banco e as tabelas.
-4. Execute `database/02_dml.sql` para inserir os dados de demonstração.
-
-**Atenção:** o script de dados contém valores ilustrativos no campo `senha_hash`. Eles não são hashes BCrypt válidos. As contas inseridas por esse script não estão prontas para autenticação. Para testar o login, utilize contas cadastradas pela aplicação ou substitua os valores por hashes BCrypt válidos.
-
-**Importante:** o script DDL remove as tabelas existentes antes de recriá-las. Não o execute em um banco com dados que deseja preservar.
-
-## Configuração da aplicação
-
-Antes de iniciar o projeto, configure a conexão com o banco de dados e a chave JWT.
-
-A aplicação utiliza as seguintes configurações:
-
-- `ConnectionStrings:DefaultConnection`
-- `Jwt:Key`
-- `Jwt:Issuer`
-- `Jwt:Audience`
-- `Jwt:ExpiracaoMinutos`
-
-O arquivo `appsettings.json` contém valores de configuração de desenvolvimento. Não coloque senhas reais ou chaves JWT em arquivos versionados.
-
-Como o projeto já possui configuração de User Secrets, é possível configurar os valores localmente pelo terminal:
-
-```powershell
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost;Port=3306;Database=portal_simulados_prf;User=root;Password=SUA_SENHA;"
-```
-
-Configure também uma chave JWT secreta e suficientemente longa:
-
-```powershell
-dotnet user-secrets set "Jwt:Key" "SUA_CHAVE_SECRETA_LONGA_E_ALEATORIA"
-```
-
-Substitua os valores ilustrativos pelos dados do ambiente local. Não compartilhe essas informações.
-
-## Como executar
+## 🚀 Como Rodar Localmente
 
 ### Pré-requisitos
 
-- .NET SDK 11.
-- MySQL Server compatível com o esquema do projeto.
-- Git.
-- Editor de código, como Visual Studio ou Visual Studio Code.
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
+- [MySQL Server 26.10](https://dev.mysql.com/downloads/installer/) (sem XAMPP)
+- [MySQL Workbench 26.10](https://dev.mysql.com/downloads/workbench/)
 
-### Executando a aplicação
+### 1. Clonar o repositório
 
-No terminal, acesse a pasta do projeto:
-
-```powershell
-cd src/PrfSimulados.Web/PrfSimulados.Web
-```
-
-Restaure as dependências:
-
-```powershell
-dotnet restore
-```
-
-Compile o projeto:
-
-```powershell
-dotnet build
-```
-
-Execute a aplicação:
-
-```powershell
-dotnet run
-```
-
-Após a inicialização, acesse o endereço local informado pelo terminal.
-
-## Testes de aceitação
-
-Os cenários de aceitação estão organizados por requisito funcional na pasta `tests`.
-
-O documento `tests/CENARIOS-ACEITACAO.md` reúne os cenários no padrão:
-
-- Dado
-- Quando
-- Então
-
-Os arquivos individuais de cada requisito registram evidências e respostas observadas durante os testes.
-
-## Documentação complementar
-
-- `docs/ESPECIFICACAO.md` — especificação funcional e técnica do sistema.
-- `database/DER.png` — diagrama entidade-relacionamento.
-- `database/01_ddl.sql` — criação da estrutura do banco.
-- `database/02_dml.sql` — dados de demonstração.
-- `tests/` — cenários e registros de testes de aceitação.
-
-
-## Configuração da aplicação
-
-Antes de iniciar o projeto, configure a conexão com o banco de dados e a chave JWT.
-
-A aplicação utiliza as seguintes configurações:
-
-- `ConnectionStrings:DefaultConnection` — conexão com o MySQL.
-- `Jwt:Key` — chave secreta utilizada para assinar os tokens.
-- `Jwt:Issuer` — identificador do emissor dos tokens.
-- `Jwt:Audience` — público destinatário dos tokens.
-- `Jwt:ExpiracaoMinutos` — tempo de validade dos tokens.
-
-Os valores de `Jwt:Issuer`, `Jwt:Audience` e `Jwt:ExpiracaoMinutos` já possuem configurações padrão no `appsettings.json`. A chave JWT e a senha do banco devem ser configuradas no ambiente local.
-
-### Configurando User Secrets
-
-O projeto utiliza o recurso User Secrets do .NET para armazenar informações sensíveis fora dos arquivos versionados.
-
-No terminal, acesse a pasta que contém o arquivo `.csproj`:
-
-```powershell
-cd src/PrfSimulados.Web/PrfSimulados.Web
-```
-
-Configure a conexão com o banco de dados, substituindo `SUA_SENHA` pela senha do MySQL:
-
-```powershell
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost;Port=3306;Database=portal_simulados_prf;User=root;Password=SUA_SENHA;"
-```
-
-Configure também uma chave JWT secreta, longa e aleatória:
-
-```powershell
-dotnet user-secrets set "Jwt:Key" "SUA_CHAVE_SECRETA_LONGA_E_ALEATORIA"
-```
-
-**Importante:** substitua os valores ilustrativos pelos dados do seu ambiente. Não compartilhe nem versione senhas ou chaves secretas.
-
-
-## Controle de versão
-
-O desenvolvimento utiliza Git e GitHub para controle de versão e organização do trabalho.
-
-As branches do projeto seguem a organização por funcionalidades e etapas de desenvolvimento.
-
-## Projeto acadêmico
-
-**Projeto:** Portal de Simulados PRF  
-**Curso:** Técnico em Desenvolvimento de Sistemas  
-**Instituição:** SENAI
-
-Projeto desenvolvido para fins educacionais.
+```bash
+git clone https://github.com/guilhermecosta21-dev/portal-simulados-prf.git
+cd portal-simulados-prf

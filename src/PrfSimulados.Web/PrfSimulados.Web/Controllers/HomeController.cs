@@ -1,25 +1,14 @@
 using Microsoft.AspNetCore.Mvc;
-using PrfSimulados.Web.Models;
-using System.Diagnostics;
 
-namespace PrfSimulados.Web.Controllers
+namespace PrfSimulados.Web.Controllers;
+
+/// <summary>
+/// A home pública do portal é a tela de Login. Qualquer acesso ao controller
+/// Home redireciona para lá, evitando duas telas disputando a raiz do site.
+/// </summary>
+public class HomeController : Controller
 {
-    public class HomeController : Controller
-    {
-        public IActionResult Index()
-        {
-            return View();
-        }
-
-        public IActionResult Privacy()
-        {
-            return View();
-        }
-
-        [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-        public IActionResult Error()
-        {
-            return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
-        }
-    }
+    [HttpGet("/Home")]
+    [HttpGet("/Home/Index")]
+    public IActionResult Index() => Redirect("/");
 }

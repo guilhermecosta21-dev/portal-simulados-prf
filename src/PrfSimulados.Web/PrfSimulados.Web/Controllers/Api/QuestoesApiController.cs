@@ -100,4 +100,73 @@ public sealed class QuestoesApiController : ControllerBase
             ? NoContent()                                                   // 204 sem corpo
             : NotFound(new { mensagem = "Questão não encontrada" });        // 404
     }
+
+    /// <summary>
+    /// GET /api/questoes?simuladoId={n} — ADITIVO ao Bloco 6.
+    /// Lista todas as questões do simulado (ativas e inativas) com gabarito e
+    /// comentário, para o painel de edição do Admin no catálogo (RF05 / RN02).
+    /// </summary>
+    /// <remarks>
+    /// 400: simuladoId ausente/inválido. 404: simulado inexistente.
+    /// 403: perfil Aluno (RN02 — o [Authorize(Roles="Admin")] da classe).
+    /// Diferente do GET de tentativa, aqui o gabarito é SEMPRE exposto: é conteúdo
+    /// de gestão, não prova em andamento (não viola a RN07).
+    /// </remarks>
+    [HttpGet]
+    [ProducesResponseType(typeof(IReadOnlyList<QuestaoAdminDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> ListarPorSimulado(
+        [FromQuery] int simuladoId, CancellationToken cancellationToken)
+    {
+        if (simuladoId <= 0)
+            return BadRequest(new { mensagem = "Informe o simuladoId." });
+
+        var dados = await _questaoService.ListarPorSimuladoAsync(simuladoId, cancellationToken);
+
+        if (dados is null)
+            return NotFound(new { mensagem = "Simulado não encontrado" });
+
+        return Ok(dados);
+    }
+
+    /// <summary>
+    /// PATCH /api/questoes/{id} — ADITIVO ao Bloco 6: reativa questão inativada (Admin).
+    /// </summary>
+    /// <remarks>
+    /// RN02: somente 'Admin' ([Authorize(Roles="Admin")] da classe). 400: campo ausente
+    /// ou "ativo: false" (para inativar usa-se o DELETE). 404: questão inexistente.
+    /// RN04: se a reativação fizer a contagem de ativas sair da quantidade exata do
+    /// nível, o simulado publicado volta a rascunho. Idempotente: já ativa => 200.
+    /// </remarks>
+    [HttpPatch("{id:int}")]
+    [ProducesResponseType(typeof(QuestaoAtualizadaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)] // middleware JWT
+    public async Task<IActionResult> Reativar(
+        [FromRoute] int id,
+        [FromBody] ReativarQuestaoRequestDto? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null || request.Ativo is null)
+            return BadRequest(new { mensagem = "Dados inválidos", erros = new[] { "Informe o campo ativo." } });
+
+        if (request.Ativo.Value == false)
+            return BadRequest(new
+            {
+                mensagem = "Dados inválidos",
+                erros = new[] { "Este endpoint destina-se apenas à reativação (ativo: true). Para inativar, utilize DELETE /api/questoes/{id}." }
+            });
+
+        var resultado = await _questaoService.ReativarAsync(id, cancellationToken);
+
+        if (resultado is null)
+            return NotFound(new { mensagem = "Questão não encontrada" });
+
+        return Ok(resultado);
+    }
 }

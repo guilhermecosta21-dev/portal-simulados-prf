@@ -30,6 +30,10 @@ public sealed class SimuladosApiController : ControllerBase
     }
 
     /// <summary>GET /api/simulados?nivel=... — catálogo com status do aluno (200 / 401).</summary>
+    /// <remarks>
+    /// RN04: o Aluno recebe apenas simulados publicados. RN02: o Admin recebe todos,
+    /// inclusive rascunhos, com "publicado" e "questoesAtivas" para o painel de gestão.
+    /// </remarks>
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<SimuladoCatalogoItemDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -38,7 +42,9 @@ public sealed class SimuladosApiController : ControllerBase
         if (!TryObterUsuarioId(out var usuarioId))
             return Unauthorized();
 
-        var catalogo = await _simuladoService.ListarCatalogoAsync(usuarioId, nivel, cancellationToken);
+        var catalogo = await _simuladoService.ListarCatalogoAsync(
+            usuarioId, nivel, User.IsInRole("Admin"), cancellationToken);
+
         return Ok(catalogo);
     }
 

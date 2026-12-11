@@ -1,6 +1,6 @@
 ﻿namespace PrfSimulados.Web.Contracts.Simulados;
 
-/// <summary>Status do aluno no simulado, conforme RF02 (não iniciado / em andamento / concluído).</summary>
+/// <summary>Status do aluno no simulado, conforme RF02.</summary>
 public static class StatusAluno
 {
     public const string NaoIniciado = "NAO_INICIADO";
@@ -9,10 +9,10 @@ public static class StatusAluno
 }
 
 /// <summary>
-/// Item do catálogo (GET /api/simulados). A Spec fixa request/status; o corpo
-/// expõe os dados do simulado publicado + o status do aluno autenticado.
-/// TentativaId aponta a tentativa em andamento (retomar) ou a última concluída
-/// (ver resultado); null quando o aluno nunca iniciou o simulado.
+/// Item do catálogo (GET /api/simulados).
+/// Aluno: apenas publicados (RN04). Admin: TODOS, incluindo rascunhos (RN02) —
+/// por isso o DTO expõe Publicado e QuestoesAtivas, que alimentam os selos
+/// "RASCUNHO" e "X de Y ativas" e a aptidão para publicar do painel de edição.
 /// </summary>
 public sealed record SimuladoCatalogoItemDto(
     int Id,
@@ -21,4 +21,6 @@ public sealed record SimuladoCatalogoItemDto(
     string Nivel,
     int QtdQuestoes,
     string StatusAluno,
-    int? TentativaId);
+    int? TentativaId,
+    bool Publicado,
+    int QuestoesAtivas);

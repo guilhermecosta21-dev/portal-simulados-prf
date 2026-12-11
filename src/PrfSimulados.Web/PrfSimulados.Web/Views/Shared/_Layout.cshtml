@@ -1,51 +1,71 @@
 ﻿<!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - PrfSimulados.Web</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/PrfSimulados.Web.styles.css" asp-append-version="true" />
-    <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">PrfSimulados.Web</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
+    <title>@(ViewData["Title"] ?? "Portal de Simulados PRF")</title>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - PrfSimulados.Web - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+    @* Tailwind CSS — layout de todas as telas *@
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        /* Paleta institucional PRF: azul-marinho + dourado */
+        :root {
+            --prf-azul: #1e3a8a;
+            --prf-azul-escuro: #172554;
+            --prf-dourado: #facc15;
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            background:
+                radial-gradient(1200px 600px at 15% -10%, rgba(30, 58, 138, .10), transparent 60%),
+                radial-gradient(900px 500px at 100% 0%, rgba(250, 204, 21, .12), transparent 55%),
+                linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+            background-attachment: fixed;
+            min-height: 100vh;
+        }
+
+        /* Barra de rolagem na identidade visual do portal */
+        * { scrollbar-width: thin; scrollbar-color: var(--prf-azul) #e2e8f0; }
+        ::-webkit-scrollbar { width: 10px; height: 10px; }
+        ::-webkit-scrollbar-track { background: #e2e8f0; }
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, var(--prf-azul), var(--prf-azul-escuro));
+            border-radius: 999px;
+            border: 2px solid #e2e8f0;
+        }
+        ::-webkit-scrollbar-thumb:hover { background: var(--prf-azul-escuro); }
+
+        /* Faixa dourada sob o cabeçalho */
+        .prf-faixa {
+            height: 3px;
+            background: linear-gradient(90deg, transparent, var(--prf-dourado) 20%, var(--prf-dourado) 80%, transparent);
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased flex flex-col min-h-screen">
+
+    @* Cabeçalho: título único, centralizado *@
+    <header class="sticky top-0 z-40 bg-blue-900/95 backdrop-blur supports-[backdrop-filter]:bg-blue-900/85 shadow-lg">
+        <div class="max-w-6xl mx-auto px-4 py-4">
+            <a href="/" class="block text-center group">
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+                    Portal de Simulados <span class="text-yellow-400">PRF</span>
+                </h1>
+            </a>
         </div>
-    </footer>
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
+        <div class="prf-faixa"></div>
+    </header>
+
+    @* Conteúdo das telas *@
+    <main class="flex-1">
+        @RenderBody()
+    </main>
+
+    @* Rodapé removido conforme solicitado *@
+
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

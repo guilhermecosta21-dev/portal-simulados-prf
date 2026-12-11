@@ -17,17 +17,19 @@ public sealed class SimuladoService : ISimuladoService
     }
 
     public async Task<IReadOnlyList<SimuladoCatalogoItemDto>> ListarCatalogoAsync(
-        int usuarioId, string? nivel, CancellationToken cancellationToken = default)
+    int usuarioId, string? nivel, bool isAdmin, CancellationToken cancellationToken = default)
     {
-        // RN04: somente publicados — rascunhos são exclusivos da gestão Admin
-        var consulta = _db.Simulados.AsNoTracking().Where(s => s.Publicado);
+        // RN04: o Aluno só vê publicados. RN02: o Admin gerencia tudo, inclusive
+        // rascunhos — mesma política já adotada no GET /api/simulados/{id}.
+        var consulta = _db.Simulados.AsNoTracking().AsQueryable();
+        if (!isAdmin)
+            consulta = consulta.Where(s => s.Publicado);
 
         if (!string.IsNullOrWhiteSpace(nivel))
         {
             var nivelNormalizado = nivel.Trim().ToUpperInvariant();
             consulta = consulta.Where(s => s.Nivel == nivelNormalizado);
-            // Nível inexistente => 200 com lista vazia (semântica natural do filtro).
-            // O contrato do Bloco 6 define apenas 200/401 — não há 400 aqui.
+            // Nível inexistente => 200 com lista vazia (contrato não define 400)
         }
 
         var simulados = await consulta.ToListAsync(cancellationToken);
@@ -36,8 +38,16 @@ public sealed class SimuladoService : ISimuladoService
 
         var simuladoIds = simulados.Select(s => s.Id).ToList();
 
-        // RN07: apenas tentativas do PRÓPRIO usuário autenticado (nunca de terceiros).
-        // Consulta única para todos os simulados do catálogo — sem N+1.
+        // Contagem de questões ATIVAS por simulado em uma única consulta (sem N+1).
+        // Alimenta o selo "X de Y" e a validação de publicação do painel Admin.
+        var contagens = await _db.Questoes.AsNoTracking()
+            .Where(q => simuladoIds.Contains(q.SimuladoId) && q.Ativo)
+            .GroupBy(q => q.SimuladoId)
+            .Select(g => new { SimuladoId = g.Key, Total = g.Count() })
+            .ToListAsync(cancellationToken);
+        var ativasPorSimulado = contagens.ToDictionary(x => x.SimuladoId, x => x.Total);
+
+        // RN07: apenas tentativas do PRÓPRIO usuário autenticado
         var tentativas = await _db.Tentativas.AsNoTracking()
             .Where(t => t.UsuarioId == usuarioId && simuladoIds.Contains(t.SimuladoId))
             .Select(t => new { t.Id, t.SimuladoId, t.Status })
@@ -48,13 +58,12 @@ public sealed class SimuladoService : ISimuladoService
             .ToDictionary(g => g.Key, g => g.ToList());
 
         return simulados
-            .OrderBy(s => OrdemDoNivel(s.Nivel)) // RF02:organizados Fácil → Médio → Difícil → Extremo
+            .OrderBy(s => OrdemDoNivel(s.Nivel))
             .ThenBy(s => s.Id)
             .Select(s =>
             {
                 porSimulado.TryGetValue(s.Id, out var doUsuario);
 
-                // RN05: no máximo 1 EM_ANDAMENTO por simulado — prioridade para retomada.
                 var emAndamento = doUsuario?.FirstOrDefault(t => t.Status == StatusTentativa.EmAndamento);
                 var ultimaFinalizada = doUsuario?
                     .Where(t => t.Status == StatusTentativa.Finalizada)
@@ -64,24 +73,14 @@ public sealed class SimuladoService : ISimuladoService
                 string status;
                 int? tentativaId;
 
-                if (emAndamento is not null)
-                {
-                    status = StatusAluno.EmAndamento;
-                    tentativaId = emAndamento.Id;
-                }
-                else if (ultimaFinalizada is not null)
-                {
-                    status = StatusAluno.Concluido;
-                    tentativaId = ultimaFinalizada.Id;
-                }
-                else
-                {
-                    status = StatusAluno.NaoIniciado;
-                    tentativaId = null;
-                }
+                if (emAndamento is not null) { status = StatusAluno.EmAndamento; tentativaId = emAndamento.Id; }
+                else if (ultimaFinalizada is not null) { status = StatusAluno.Concluido; tentativaId = ultimaFinalizada.Id; }
+                else { status = StatusAluno.NaoIniciado; tentativaId = null; }
 
                 return new SimuladoCatalogoItemDto(
-                    s.Id, s.Titulo, s.Descricao, s.Nivel, s.QtdQuestoes, status, tentativaId);
+                    s.Id, s.Titulo, s.Descricao, s.Nivel, s.QtdQuestoes, status, tentativaId,
+                    s.Publicado,
+                    ativasPorSimulado.TryGetValue(s.Id, out var total) ? total : 0);
             })
             .ToList();
     }

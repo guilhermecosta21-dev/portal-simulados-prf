@@ -221,4 +221,92 @@ public sealed class QuestaoService : IQuestaoService
 
         return InativarQuestaoStatus.Sucesso; // 204 sem corpo
     }
+
+    // ========================================================================
+    // ADITIVO ao Bloco 6: GET /api/questoes?simuladoId={n} → 200 / 404
+    // Listagem administrativa (Admin) com gabarito e comentário.
+    // ========================================================================
+
+    public async Task<IReadOnlyList<QuestaoAdminDto>?> ListarPorSimuladoAsync(
+        int simuladoId, CancellationToken cancellationToken = default)
+    {
+        var existe = await _db.Simulados.AsNoTracking()
+            .AnyAsync(s => s.Id == simuladoId, cancellationToken);
+
+        if (!existe)
+            return null; // simulado inexistente => 404
+
+        // Inner join com disciplinas; inclui INATIVAS (RN04 — auditoria do banco).
+        var questoes = await (
+            from q in _db.Questoes.AsNoTracking()
+            join d in _db.Disciplinas.AsNoTracking() on q.DisciplinaId equals d.Id
+            where q.SimuladoId == simuladoId
+            orderby q.Ordem
+            select new QuestaoAdminDto(
+                q.Id, q.SimuladoId, q.DisciplinaId, d.Nome, q.Ordem,
+                q.Enunciado, q.Gabarito, q.Comentario, q.Ativo))
+            .ToListAsync(cancellationToken);
+
+        return questoes;
+    }
+
+    // ========================================================================
+    // ADITIVO ao Bloco 6: PATCH /api/questoes/{id} → 200 / 404
+    // Reativação (exclusão lógica reversa) + rebaixamento RN04 quando aplicável.
+    // ========================================================================
+
+    public async Task<QuestaoAtualizadaDto?> ReativarAsync(
+        int id, CancellationToken cancellationToken = default)
+    {
+        await using var transacao = await _db.Database.BeginTransactionAsync(cancellationToken);
+
+        // 1) Localiza a questão para descobrir o simulado pai (e validar existência)
+        var referencia = await _db.Questoes.AsNoTracking()
+            .Where(q => q.Id == id)
+            .Select(q => new { q.Id, q.SimuladoId })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (referencia is null)
+            return null; // 404
+
+        // 2) Lock no SIMULADO PAI — mesma ordem de travamento do POST e do DELETE de
+        //    questões. Evita deadlock e protege a contagem de ativas usada pela RN04.
+        var simulado = (await _db.Simulados
+            .FromSqlRaw("SELECT * FROM simulados WHERE id = {0} FOR UPDATE", referencia.SimuladoId)
+            .ToListAsync(cancellationToken)).FirstOrDefault();
+
+        if (simulado is null) // defensivo: a FK do DDL garante a existência
+            return null;
+
+        // 3) Leitura rastreada já sob o lock do pai
+        var questao = await _db.Questoes.FirstAsync(q => q.Id == id, cancellationToken);
+
+        // 4) Reativação (idempotente: se já estava ativa, nada muda)
+        if (!questao.Ativo)
+            questao.Ativo = true;
+
+        // RN04: recalcula a contagem de ATIVAS. Se o simulado publicado deixar de ter
+        // exatamente a quantidade do nível (ex.: reativação o faz superar o total),
+        // ele volta a rascunho automaticamente.
+        var questoesAtivas = await _db.Questoes
+            .CountAsync(q => q.SimuladoId == questao.SimuladoId && q.Ativo, cancellationToken);
+
+        if (simulado.Publicado && questoesAtivas != simulado.QtdQuestoes)
+            simulado.Publicado = false;
+
+        await _db.SaveChangesAsync(cancellationToken); // persiste ativo e/ou publicado
+        await transacao.CommitAsync(cancellationToken);
+
+        // Monta a resposta com o estado atual (mesmo shape do PUT — painel reutiliza)
+        var disciplina = await _db.Disciplinas.AsNoTracking()
+            .FirstAsync(d => d.Id == questao.DisciplinaId, cancellationToken);
+
+        var respostasExistentes = await _db.Respostas
+            .CountAsync(r => r.QuestaoId == id, cancellationToken);
+
+        return new QuestaoAtualizadaDto(
+            questao.Id, questao.SimuladoId, questao.DisciplinaId, disciplina.Nome,
+            questao.Ordem, questao.Enunciado, questao.Gabarito, questao.Comentario, questao.Ativo,
+            questoesAtivas, simulado.QtdQuestoes, respostasExistentes);
+    }
 }
