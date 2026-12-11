@@ -1,0 +1,34 @@
+Cenário 1: Cadastrar questão
+Resultado: 201 Created (Passou)
+{
+  "id": 60,
+  "simuladoId": 2,
+  "disciplinaId": 1,
+  "disciplinaNome": "Língua Portuguesa",
+  "ordem": 30,
+  "enunciado": "A concordância nominal exige que o adjetivo concorde em gênero e número com o substantivo a que se refere.",
+  "gabarito": true,
+  "comentario": "Regra geral de concordância nominal.",
+  "ativo": true,
+  "questoesAtivas": 30,
+  "qtdQuestoes": 30,
+  "simuladoPublicado": false
+}
+Data: 09/12/2026, Quarta-feira 09:51:30 (UTC-03:00)
+
+Cenário 2: Perfil sem permissão
+Resultado: 403 Forbidden (Falhou como esperado)
+=== RESPOSTA ===
+HTTP/1.1 403 Forbidden
+Content-Length: 0
+Date: Wed, 09 Dec 2026 12:55:43 GMT
+Server: Kestrel
+Data: 09/12/2026, Quarta-feira 09:55:43 (UTC-03:00)
+
+Cenário 3: Excluir questão já respondida
+Resultado: 204 No Content (Passou)
+=== RESPOSTA ===
+HTTP/1.1 204 No Content
+Date: Wed, 09 Dec 2026 13:25:17 GMT
+Server: Kestrel
+Data: 09/12/2026, Quarta-feira 10:25:17 (UTC-03:00)

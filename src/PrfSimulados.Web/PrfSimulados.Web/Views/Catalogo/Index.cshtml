@@ -1,0 +1,321 @@
+﻿@{
+    ViewData["Title"] = "Catálogo de Simulados";
+    Layout = "_Layout";
+}
+
+@* Catálogo (RF02) + gestão Admin (RF05). HTML5 + Tailwind. Lógica em wwwroot/js/catalogo.js.
+   Aluno: apenas publicados (RN04), com status/progresso. Admin: TODOS os simulados,
+   inclusive rascunhos (RN02), com botão Editar que abre o painel de edição
+   (título, descrição, publicação e questões com gabarito/comentário).
+   Endpoints: GET /api/simulados, GET /api/simulados/{id}, PUT /api/simulados/{id},
+   GET /api/questoes?simuladoId= (ADITIVO), POST /api/questoes, PUT /api/questoes/{id},
+   DELETE /api/questoes/{id}. Nada de dados no localStorage (só o token). *@
+
+<section class="max-w-6xl mx-auto px-4 py-10">
+
+    <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Escolha seu Simulado por Nível de Dificuldade</h1>
+            <p class="mt-1 text-sm text-slate-500 max-w-3xl">
+                Padrão Certo/Errado da banca Cebraspe: acerto <strong>+1</strong>, erro <strong>&minus;1</strong>,
+                em branco <strong>0</strong>. Suas respostas são salvas automaticamente <strong>no servidor</strong>.
+            </p>
+        </div>
+        <button type="button" id="btn-sair"
+                class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-600 hover:border-red-400 hover:text-red-600 transition-colors">
+            Sair
+        </button>
+    </div>
+
+    @* Aviso do modo Admin (exibido apenas para perfil Admin) *@
+    <div id="admin-hint" class="hidden mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+        <strong>&#128736;&#65039; Visão de Administrador:</strong> você está vendo <strong>todos</strong> os simulados,
+        inclusive <strong>rascunhos</strong>. Use <strong>Editar</strong> para alterar título, descrição,
+        publicação e o banco de questões (gabarito e comentário).
+    </div>
+
+    @* Alerta de erro com nova tentativa *@
+    <div id="alerta-catalogo" role="alert" aria-live="assertive"
+         class="hidden mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p id="alerta-mensagem"></p>
+        <button type="button" id="btn-tentar-novamente"
+                class="mt-2 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-600">
+            Tentar novamente
+        </button>
+    </div>
+
+    @* Resumo (rótulos e valores mudam conforme o perfil) *@
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        <div class="rounded-xl border border-slate-200 bg-white p-4">
+            <p id="resumo-1-valor" class="text-2xl font-bold text-slate-900">&ndash;</p>
+            <p id="resumo-1-label" class="text-xs font-medium text-slate-400">Exibidos</p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white p-4">
+            <p id="resumo-2-valor" class="text-2xl font-bold text-green-700">&ndash;</p>
+            <p id="resumo-2-label" class="text-xs font-medium text-slate-400">Concluídos</p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white p-4">
+            <p id="resumo-3-valor" class="text-2xl font-bold text-amber-600">&ndash;</p>
+            <p id="resumo-3-label" class="text-xs font-medium text-slate-400">Em andamento</p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white p-4">
+            <p id="resumo-4-valor" class="text-2xl font-bold text-slate-600">&ndash;</p>
+            <p id="resumo-4-label" class="text-xs font-medium text-slate-400">Não iniciados</p>
+        </div>
+    </div>
+    <div class="mb-8">
+        <div class="flex items-center justify-between text-xs text-slate-500 mb-1">
+            <span id="texto-progresso-label">Progresso (concluídos nesta lista)</span>
+            <span id="texto-progresso">&ndash;</span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-200">
+            <div id="barra-progresso" class="h-2 rounded-full bg-blue-900 transition-all" style="width: 0%"></div>
+        </div>
+    </div>
+
+    @* Filtros por nível (server-side) *@
+    <div id="filtros-nivel" class="flex flex-wrap gap-2 mb-6" role="group" aria-label="Filtrar por nível">
+        <button type="button" class="filtro-chip" data-nivel="" aria-pressed="true">Todos</button>
+        <button type="button" class="filtro-chip" data-nivel="FACIL" aria-pressed="false">&#128994; Fácil (30q)</button>
+        <button type="button" class="filtro-chip" data-nivel="MEDIO" aria-pressed="false">&#128309; Médio (50q)</button>
+        <button type="button" class="filtro-chip" data-nivel="DIFICIL" aria-pressed="false">&#128992; Difícil (80q)</button>
+        <button type="button" class="filtro-chip" data-nivel="EXTREMO" aria-pressed="false">&#128308; Extremo (120q)</button>
+    </div>
+
+    <div id="grid-simulados" aria-busy="false"
+         data-url-simulado="/Simulado/{id}"
+         data-url-resultado="/Resultado/{id}"
+         class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+    <div id="estado-vazio" class="hidden text-center py-16">
+        <p class="text-4xl" aria-hidden="true">&#128237;</p>
+        <p id="mensagem-vazio" class="mt-3 text-sm text-slate-500 max-w-md mx-auto"></p>
+        <button type="button" id="btn-ver-todos"
+                class="hidden mt-4 rounded-lg border border-blue-900 px-4 py-2 text-sm font-semibold text-blue-900 hover:bg-blue-50">
+            Ver todos os níveis
+        </button>
+    </div>
+</section>
+
+@* ===================== PAINEL DE EDIÇÃO (Admin) ===================== *@
+<div id="modal-editor" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 px-4 py-8">
+    <div class="mx-auto w-full max-w-3xl rounded-2xl bg-white shadow-xl" role="dialog" aria-modal="true" aria-labelledby="editor-titulo">
+
+        <header class="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="editor-nivel" class="rounded-full border px-2.5 py-0.5 text-xs font-semibold"></span>
+                    <span id="editor-publicado" class="rounded-full px-2.5 py-0.5 text-xs font-semibold"></span>
+                </div>
+                <h2 id="editor-titulo" class="mt-1 text-lg font-bold text-slate-900"></h2>
+                <p id="editor-contador" class="text-xs text-slate-500"></p>
+            </div>
+            <button type="button" id="editor-fechar" aria-label="Fechar"
+                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-500 hover:bg-slate-50">
+                &#10005;
+            </button>
+        </header>
+
+        <div id="editor-alerta" class="hidden mx-5 mt-4 rounded-lg border px-4 py-3 text-sm">
+            <p id="editor-alerta-msg" class="font-medium"></p>
+            <ul id="editor-alerta-lista" class="mt-1 hidden list-disc pl-5 space-y-0.5"></ul>
+        </div>
+
+        <nav class="flex gap-2 px-5 pt-4">
+            <button type="button" id="aba-dados"
+                    class="rounded-lg px-4 py-2 text-sm font-semibold">
+                &#128221; Dados do simulado
+            </button>
+            <button type="button" id="aba-questoes"
+                    class="rounded-lg px-4 py-2 text-sm font-semibold">
+                &#128218; Questões
+            </button>
+        </nav>
+
+        @* Aba 1: título, descrição e publicação (PUT /api/simulados/{id}) *@
+        <section id="painel-dados" class="p-5 space-y-4">
+            <div>
+                <label for="ed-titulo" class="block text-xs font-semibold text-slate-500 mb-1">Título (máx. 100)</label>
+                <input type="text" id="ed-titulo" maxlength="100"
+                       class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            </div>
+            <div>
+                <label for="ed-descricao" class="block text-xs font-semibold text-slate-500 mb-1">Descrição (máx. 300)</label>
+                <textarea id="ed-descricao" rows="3" maxlength="300"
+                          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"></textarea>
+            </div>
+            <label class="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <input type="checkbox" id="ed-publicado" class="mt-0.5 h-4 w-4 accent-blue-900" />
+                <span class="text-sm text-slate-700">
+                    <strong>Publicado</strong> — visível no catálogo dos alunos.
+                    <span id="ed-aptidao" class="block text-xs text-slate-500"></span>
+                </span>
+            </label>
+            <button type="button" id="btn-salvar-dados"
+                    class="rounded-lg bg-blue-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800">
+                Salvar dados
+            </button>
+        </section>
+
+        @* Aba 2: banco de questões (GET aditivo + POST/PUT/DELETE /api/questoes) *@
+        <section id="painel-questoes" class="hidden p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-bold text-slate-900">Banco de questões</h3>
+                <button type="button" id="btn-nova-questao"
+                        class="rounded-lg bg-green-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-600">
+                    &#10133; Nova questão
+                </button>
+            </div>
+
+            @* Formulário de questão (criar/editar) *@
+            <form id="form-questao" class="hidden space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-4" novalidate>
+                <div class="flex items-center justify-between gap-2">
+                    <span id="questao-form-modo" class="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">Nova questão</span>
+                    <button type="button" id="btn-cancelar-questao"
+                            class="text-xs font-semibold text-slate-500 underline">
+                        Cancelar
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="q-disciplina" class="block text-xs font-semibold text-slate-500 mb-1">Disciplina</label>
+                        @* A Spec não define GET de disciplinas: opções conforme o seed em /database *@
+                        <select id="q-disciplina"
+                                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                            <option value="1">Língua Portuguesa</option>
+                            <option value="2">Direito Administrativo</option>
+                            <option value="3">Direito Constitucional</option>
+                            <option value="4">Legislação PRF &amp; CTB</option>
+                            <option value="5">Ética no Serviço Público</option>
+                            <option value="6">Administração &amp; Materiais</option>
+                            <option value="7">Arquivologia</option>
+                            <option value="8">Noções de Informática</option>
+                            <option value="9">Raciocínio Lógico</option>
+                        </select>
+                    </div>
+                    <div>
+                        <span class="block text-xs font-semibold text-slate-500 mb-1">Gabarito</span>
+                        <div class="flex gap-2">
+                            <label class="flex-1 cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-center text-sm font-semibold text-slate-600 has-[:checked]:border-green-600 has-[:checked]:bg-green-50 has-[:checked]:text-green-700">
+                                <input type="radio" name="q-gabarito" value="true" class="sr-only" /> &#10004; CERTO
+                            </label>
+                            <label class="flex-1 cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-center text-sm font-semibold text-slate-600 has-[:checked]:border-red-600 has-[:checked]:bg-red-50 has-[:checked]:text-red-700">
+                                <input type="radio" name="q-gabarito" value="false" class="sr-only" /> &#10008; ERRADO
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label for="q-enunciado" class="block text-xs font-semibold text-slate-500 mb-1">Enunciado</label>
+                    <textarea id="q-enunciado" rows="3"
+                              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"></textarea>
+                </div>
+                <div>
+                    <label for="q-comentario" class="block text-xs font-semibold text-slate-500 mb-1">Comentário do gabarito</label>
+                    <textarea id="q-comentario" rows="2"
+                              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"></textarea>
+                </div>
+                <button type="submit" id="btn-salvar-questao"
+                        class="rounded-lg bg-blue-900 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800">
+                    Salvar questão
+                </button>
+                <p class="text-xs text-slate-500">
+                    A <strong>ordem</strong> é atribuída pelo servidor. Na edição, simulado, ordem e situação
+                    (ativa/inativa) não mudam — a inativação é o botão <strong>Inativar</strong>.
+                </p>
+            </form>
+
+            <div id="questoes-lista" class="space-y-2" aria-busy="false"></div>
+            <p id="questoes-vazio" class="hidden py-6 text-center text-sm text-slate-400">
+                Nenhuma questão cadastrada neste simulado.
+            </p>
+        </section>
+    </div>
+</div>
+
+@* Confirmação de inativação (exclusão lógica — RN04) *@
+<div id="modal-confirma" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 px-4">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" role="dialog" aria-modal="true">
+        <h2 id="confirma-titulo" class="text-base font-bold text-slate-900"></h2>
+        <p id="confirma-mensagem" class="mt-2 text-sm text-slate-600"></p>
+        <div class="mt-5 flex justify-end gap-2">
+            <button type="button" id="confirma-cancelar" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Cancelar</button>
+            <button type="button" id="confirma-ok" class="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600">Confirmar</button>
+        </div>
+    </div>
+</div>
+
+@* Template do card *@
+<template id="template-card">
+    <article class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow">
+        <div class="flex items-center justify-between gap-2 mb-2">
+            <span data-campo="nivel" class="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold"></span>
+            <span data-campo="publicado" class="hidden rounded-full px-2.5 py-0.5 text-xs font-semibold"></span>
+        </div>
+        <h3 data-campo="titulo" class="text-base font-bold text-slate-900"></h3>
+        <p data-campo="descricao" class="mt-1 text-sm text-slate-500 flex-1"></p>
+        <p class="mt-3 text-xs font-medium text-slate-400">
+            <span data-campo="qtd"></span> questões &bull; Certo/Errado (Cebraspe)
+        </p>
+        <p data-campo="ativas" class="hidden mt-1 text-xs font-semibold"></p>
+        <span data-campo="status" class="mt-2 self-start rounded-full px-2.5 py-0.5 text-xs font-medium"></span>
+        <div class="mt-4 flex gap-2">
+            <a data-campo="acao" class="flex-1 inline-flex justify-center rounded-lg px-4 py-2 text-sm font-semibold text-white transition-colors"></a>
+            <button type="button" data-campo="editar"
+                    class="hidden flex-1 rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">
+                &#9998; Editar
+            </button>
+        </div>
+    </article>
+</template>
+
+@* Template da linha de questão no painel Admin *@
+<template id="template-questao-row">
+    <div class="rounded-xl border border-slate-200 p-3" data-row>
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-slate-400">
+                    <span data-campo="ordem"></span> &bull; <span data-campo="disciplina"></span>
+                    <span data-campo="inativa" class="hidden ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">INATIVA</span>
+                </p>
+                <p data-campo="enunciado" class="mt-1 text-sm text-slate-700"></p>
+                <p class="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                    <span data-campo="gabarito" class="rounded-full px-2 py-0.5 font-semibold"></span>
+                    <span data-campo="comentario" class="text-slate-500"></span>
+                </p>
+            </div>
+            <div class="flex shrink-0 flex-col gap-1">
+                <button type="button" data-acao="editar"
+                        class="rounded-lg border border-blue-900 px-2 py-1 text-xs font-semibold text-blue-900 hover:bg-blue-50">
+                    Editar
+                </button>
+                <button type="button" data-acao="inativar"
+                        class="rounded-lg border border-red-300 px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50">
+                    Inativar
+                </button>
+                <button type="button" data-acao="reativar"
+                        class="hidden rounded-lg border border-green-400 px-2 py-1 text-xs font-semibold text-green-700 hover:bg-green-50">
+                    Reativar
+                </button>
+            </div>
+            </div>
+        </div>
+</template>
+
+<template id="template-skeleton">
+    <div class="rounded-2xl border border-slate-200 bg-white p-5 animate-pulse" aria-hidden="true">
+        <div class="flex justify-between mb-3">
+            <div class="h-5 w-16 rounded-full bg-slate-200"></div>
+            <div class="h-5 w-20 rounded-full bg-slate-200"></div>
+        </div>
+        <div class="h-5 w-3/4 rounded bg-slate-200 mb-2"></div>
+        <div class="h-4 w-full rounded bg-slate-100 mb-1"></div>
+        <div class="h-4 w-2/3 rounded bg-slate-100 mb-4"></div>
+        <div class="h-9 w-full rounded-lg bg-slate-200"></div>
+    </div>
+</template>
+
+@section Scripts {
+    <script src="~/js/auth.js" asp-append-version="true"></script>
+    <script src="~/js/catalogo.js" asp-append-version="true"></script>
+}
